@@ -4,6 +4,7 @@
   "description": "Versión digital del juego de mesa '2 de Mayo' (Madrid, 1808) — motor de juego",
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "start": "node src/web/server.js"
   }
 }

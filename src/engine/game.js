@@ -48,6 +48,8 @@ export class Game {
       // La Resolución solo puede abrirse después de ejecutar Movimiento.
       // Forma parte del estado para conservarse al serializar una partida.
       movementExecuted: false,
+      // Permite mostrar y sincronizar las bajas antes de avanzar de turno.
+      resolutionApplied: false,
       board,
       reserves: {
         gates: Object.fromEntries(GATE_AREAS.map((g) => [g, RESERVES_PER_GATE])),
@@ -1021,6 +1023,7 @@ export class Game {
   startMovement() {
     this.#requirePhase(PHASE.ORDERS);
     this.state.movementExecuted = false;
+    this.state.resolutionApplied = false;
     this.state.phase = PHASE.MOVEMENT;
     this.state.allocations = [];
     for (const side of [SIDE.FRENCH, SIDE.SPANISH]) {
@@ -1036,6 +1039,7 @@ export class Game {
       throw new Error('No se puede abrir Resolución antes de ejecutar Movimiento');
     }
     this.state.phase = PHASE.RESOLUTION;
+    this.state.resolutionApplied = false;
     this.#log(`--- Turno ${this.state.turn}: fase de Resolución ---`);
   }
 
@@ -1748,7 +1752,7 @@ export class Game {
 
   /** Resuelve las bajas en zonas contestadas y advancea el turno (o acaba la partida).
    * Mantiene compatibilidad: desde Movimiento abre Resolución automáticamente. */
-  resolve() {
+  resolve({ deferAdvance = false } = {}) {
     if (this.state.phase === PHASE.MOVEMENT) {
       // Compatibilidad con la API anterior: resolve() sigue siendo un atajo,
       // pero nunca puede saltarse la ejecución de órdenes pendientes.
@@ -1757,21 +1761,26 @@ export class Game {
     } else this.#requirePhase(PHASE.RESOLUTION);
     const st = this.state;
 
-    for (const areaId of AREA_IDS) {
-      this.#resolveArea(areaId);
-      // Ruiz conserva precedencia: la partida termina inmediatamente en la
-      // primera pasada y no se abre una segunda Resolución ni se limpia el turno.
-      if (this.#checkSpanishVictory()) return;
+    if (!st.resolutionApplied) {
+      for (const areaId of AREA_IDS) {
+        this.#resolveArea(areaId);
+        // Ruiz conserva precedencia: la partida termina inmediatamente en la
+        // primera pasada y no se abre una segunda Resolución ni se limpia el turno.
+        if (this.#checkSpanishVictory()) return;
+      }
+
+      const fuegoArea = st.effects.fuegoCerrado?.area;
+      if (fuegoArea != null && !this.#checkSpanishVictory() &&
+          st.board[fuegoArea].french > 0 && st.board[fuegoArea].spanish > 0 &&
+          !(st.effects.presosSelection?.omitResolution && st.effects.presosSelection.area === fuegoArea)) {
+        this.#log(`Fuego Cerrado: segunda Resolución de la zona ${fuegoArea}.`);
+        this.#resolveArea(fuegoArea);
+        if (this.#checkSpanishVictory()) return;
+      }
+      st.resolutionApplied = true;
     }
 
-    const fuegoArea = st.effects.fuegoCerrado?.area;
-    if (fuegoArea != null && !this.#checkSpanishVictory() &&
-        st.board[fuegoArea].french > 0 && st.board[fuegoArea].spanish > 0 &&
-        !(st.effects.presosSelection?.omitResolution && st.effects.presosSelection.area === fuegoArea)) {
-      this.#log(`Fuego Cerrado: segunda Resolución de la zona ${fuegoArea}.`);
-      this.#resolveArea(fuegoArea);
-      if (this.#checkSpanishVictory()) return;
-    }
+    if (deferAdvance) return;
 
     // Expiración de José Blas:-active durante la Resolución del turno en que se
     // jugó y la Movimiento del siguiente; se retira antes de la Resolución siguiente.
@@ -1798,6 +1807,7 @@ export class Game {
       st.eliminatedBy.spanish >= st.eliminatedBy.french ? SIDE.SPANISH : SIDE.FRENCH;
 
     st.movementExecuted = false;
+    st.resolutionApplied = false;
     if (st.turn >= MAX_TURN) {
       st.phase = PHASE.GAME_OVER;
       st.winner = this.#checkVictory() ? SIDE.FRENCH : SIDE.SPANISH;
