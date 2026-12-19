@@ -4,7 +4,7 @@
 
 - El mapa de `tablero.pdf` está incorporado en `src/engine/board.js`: 21 áreas, referencias visuales y adyacencias digitales. Se conserva `7↔9` por reglamento. La Puerta de Atocha aparece como referencia visual a la derecha del área 13 y fuera del recinto; la entrada reglamentaria sigue siendo la 16. La leyenda recortada no se reconstruyó.
 - Se catalogaron 22 cartas impresas, 11 por bando, a partir de `bando_español.pdf` y `bando_frances.pdf`. La transcripción y comparación permanecen en `src/engine/cards.js` y `CARD-CATALOG.md`.
-- Última validación reportada (no ejecutada ahora): `npm test` terminó con código 0, `152/152`; `node --test test/cards.test.js` terminó con código 0, `3/3`.
+- Última validación reportada (no ejecutada ahora): `npm test` terminó con código 0 y registró 158 pruebas; `node --test test/cards.test.js` terminó con código 0, `3/3`.
 
 ## Tandas aprobadas e implementadas
 
@@ -22,9 +22,16 @@
 
 El flujo protege las operaciones de Movimiento/Resolución: las elecciones pendientes bloquean el avance, las mutaciones relevantes son atómicas y `toJSON`/`fromJSON` conserva o rechaza estados ambiguos sin inferencias silenciosas.
 
+## Implementación web confirmada
+
+- El acompañante web local para el tablero físico permite a dos personas jugar en modo hot-seat desde un único dispositivo, con un mapa esquemático, edición y confirmación privada de órdenes, y revelación solo después de que ambas personas confirman. El movimiento y las bajas los calcula el motor.
+- Incluye instrucciones completas en orden por turno y fase, además de la confirmación física. Se arranca con `npm start` y se accede en `http://localhost:4173`.
+- La privacidad es visual para el uso compartido del dispositivo; no es una medida de seguridad frente a DevTools. Las cartas no están automatizadas por completo. El bot queda para el futuro y el juego online queda fuera del alcance actual.
+- La implementación corresponde al commit `b70acc9`, ya subido a `origin/main` en GitHub (`drodre/2demayo`). Esta actualización documental no implica subir cambios.
+
 ## Deuda y pendientes confirmados
 
-1. **Prioridad documental:** El motor aplica la protección de Molina también durante la Resolución del turno siguiente (T+1) y la limpia después de esa Resolución; `CARD-CATALOG.md` todavía dice que expira antes y queda pendiente corregir esa frase.
+1. ~~Prioridad documental~~ Corregido: `CARD-CATALOG.md` ya refleja que el motor aplica la protección de Molina también durante la Resolución del turno siguiente (T+1) y la retira después de esa Resolución.
 2. Mantener documentadas como `partial` estas cartas, sin ajustar funcionalidad salvo autorización explícita:
    - **Molina:** el motor solo permite jugarla en Movimiento; no valida el máximo impreso de 2 unidades; no omite la Resolución, sino que evita las bajas españolas de la zona protegida. Conserva el permiso de salida completa para el Movimiento siguiente.
    - **Colaboración:** el impreso exige descartar una carta española al azar; el runtime exige juego inmediato, pero permite seleccionar qué carta descartar por compatibilidad previa.
@@ -33,9 +40,16 @@ El flujo protege las operaciones de Movimiento/Resolución: las elecciones pendi
 
 ## Próximos opcionales (no comprometidos)
 
-- UI web (mapa clicable, escritura oculta de órdenes y revelación simultánea).
+- Recorrido interactivo en navegador de la implementación web.
 - Verificación adicional del reglamento físico y de hipótesis aún señaladas en `DEVELOPMENT.md`.
 - Completar diferencias funcionales de cartas `partial` solo tras autorización explícita.
+
+## Evidencia de corrección
+
+- `npm test`: 158 pruebas.
+- Regresión de instrucciones: una prueba con 13 instrucciones.
+- Revisión de la corrección: aprobada.
+- Recorrido interactivo en navegador: pendiente.
 
 ## Rutas de referencia
 

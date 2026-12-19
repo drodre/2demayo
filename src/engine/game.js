@@ -1782,8 +1782,9 @@ export class Game {
 
     if (deferAdvance) return;
 
-    // Expiración de José Blas:-active durante la Resolución del turno en que se
-    // jugó y la Movimiento del siguiente; se retira antes de la Resolución siguiente.
+    // Expiración de José Blas: la protección cubre la Resolución del turno en que se
+    // jugó (T) y también la del turno siguiente (T+1), y el permiso de salida completa
+    // en el Movimiento de T+1; el efecto se retira tras aplicar la Resolución de T+1.
     if (st.effects.joseBlas && st.turn >= st.effects.joseBlas.expiresAfterTurn) {
       const idx = st.inPlay.spanish.indexOf('jose_blas_molina');
       if (idx !== -1) st.inPlay.spanish.splice(idx, 1);
