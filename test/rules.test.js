@@ -596,6 +596,47 @@ describe('Resolución [CONFIRMADO]', () => {
     assert.equal(g.state.board[10].french, 1);
   });
 
+  test('Molina jugada en Resolución protege solo esa Resolución y expira al aplicarla', () => {
+    const g = inResolution();
+    g.startResolution(); // la fase queda en RESOLUTION; las cartas se juegan aquí
+    g.state.board[10] = { french: 2, spanish: 1 };
+    g.state.hands.spanish = ['jose_blas_molina'];
+    g.playCard(SIDE.SPANISH, 'jose_blas_molina', { area: 10 });
+    assert.equal(g.state.effects.joseBlas.expiresAfterTurn, g.state.turn); // jugada en Resolución → solo esta
+    g.resolve();
+    assert.equal(g.state.board[10].spanish, 1); // protegida: sin bajas
+    assert.equal(g.state.board[10].french, 2);
+    assert.equal(g.state.effects.joseBlas, null); // expirada tras esa Resolución
+    assert.ok(!g.state.inPlay.spanish.includes('jose_blas_molina'));
+  });
+
+  test('Molina jugada en Resolución no protege la Resolución siguiente', () => {
+    const g = inResolution();
+    g.startResolution();
+    g.state.board[10] = { french: 2, spanish: 1 };
+    g.state.hands.spanish = ['jose_blas_molina'];
+    g.playCard(SIDE.SPANISH, 'jose_blas_molina', { area: 10 });
+    g.resolve();
+    assert.equal(g.state.board[10].spanish, 1);
+    // Turno 2 sin protección: el grupo muere.
+    g.startOrders();
+    g.startMovement();
+    g.executeMovement();
+    g.resolve();
+    assert.equal(g.state.board[10].spanish, 0);
+  });
+
+  test('Molina no se juega cuando la Resolución del turno ya se aplicó', () => {
+    const g = inResolution();
+    g.state.board[10] = { french: 2, spanish: 1 };
+    g.resolve({ deferAdvance: true });
+    assert.equal(g.state.phase, PHASE.RESOLUTION);
+    assert.equal(g.state.resolutionApplied, true);
+    g.state.hands.spanish = ['jose_blas_molina'];
+    assert.throws(() => g.playCard(SIDE.SPANISH, 'jose_blas_molina', { area: 10 }));
+    assert.deepEqual(g.state.hands.spanish, ['jose_blas_molina']); // no consume
+  });
+
   test('iniciativa: quien más cubos rivales elimina (empate → español)', () => {
     const g = inResolution();
     g.state.eliminatedBy = { french: 2, spanish: 1 };
@@ -788,6 +829,33 @@ describe('Cartas: Colaboración con los franceses [CONFIRMADO ej. turno 2]', () 
     assert.deepEqual(g.state.discards.spanish, ['manolas']);
   });
 
+  test('sin objetivo explícito descarta una carta al azar (determinista por semilla)', () => {
+    const g = newGame();
+    g.state.hands.french = ['colaboracion'];
+    g.state.hands.spanish = ['manolas', 'daoiz', 'velarde'];
+    g.playCard(SIDE.FRENCH, 'colaboracion');
+    assert.equal(g.state.hands.spanish.length, 2);
+    assert.equal(g.state.discards.spanish.length, 1);
+    const descartada = g.state.discards.spanish[0];
+    assert.ok(['manolas', 'daoiz', 'velarde'].includes(descartada));
+    assert.ok(!g.state.hands.spanish.includes(descartada));
+    // Misma semilla → mismo resultado (partidas reproducibles).
+    const g2 = newGame();
+    g2.state.hands.french = ['colaboracion'];
+    g2.state.hands.spanish = ['manolas', 'daoiz', 'velarde'];
+    g2.playCard(SIDE.FRENCH, 'colaboracion');
+    assert.equal(g2.state.discards.spanish[0], descartada);
+  });
+
+  test('un descarte explícito inválido no consume la carta', () => {
+    const g = newGame();
+    g.state.hands.french = ['colaboracion'];
+    g.state.hands.spanish = ['manolas'];
+    assert.throws(() => g.playCard(SIDE.FRENCH, 'colaboracion', { discardCardId: 'daoiz' }));
+    assert.deepEqual(g.state.hands.french, ['colaboracion']);
+    assert.deepEqual(g.state.hands.spanish, ['manolas']);
+  });
+
   test('las cartas "jugar inmediatamente" solo se juegan en Preparación', () => {
     const g = newGame();
     g.state.hands.french = ['colaboracion'];
@@ -800,6 +868,51 @@ describe('Cartas: Colaboración con los franceses [CONFIRMADO ej. turno 2]', () 
     g.state.hands.spanish = ['soldados_cuarteles'];
     g.state.turn = 7;
     assert.throws(() => g.playCard(SIDE.SPANISH, 'soldados_cuarteles'));
+  });
+});
+
+describe('Carta: José Blas Molina — límite impreso de 2 unidades y juego en Resolución', () => {
+  test('rechaza agrupaciones de más de 2 unidades sin consumirla', () => {
+    const g = newGame();
+    g.state.board[4] = { french: 0, spanish: 3 };
+    g.startOrders();
+    g.startMovement();
+    g.state.hands.spanish = ['jose_blas_molina'];
+    assert.throws(() => g.playCard(SIDE.SPANISH, 'jose_blas_molina', { area: 4 }));
+    assert.deepEqual(g.state.hands.spanish, ['jose_blas_molina']);
+    assert.equal(g.state.effects.joseBlas, null);
+  });
+
+  test('acepta agrupaciones de hasta 2 unidades jugada en Movimiento', () => {
+    const g = newGame();
+    g.state.board[4] = { french: 0, spanish: 2 };
+    g.startOrders();
+    g.startMovement();
+    g.state.hands.spanish = ['jose_blas_molina'];
+    g.playCard(SIDE.SPANISH, 'jose_blas_molina', { area: 4 });
+    assert.deepEqual(g.state.effects.joseBlas, { area: 4, expiresAfterTurn: 2 });
+  });
+
+  test('jugada en Movimiento protege también la Resolución de T+1', () => {
+    const g = newGame();
+    g.state.board[10] = { french: 2, spanish: 1 };
+    g.startOrders();
+    g.startMovement();
+    g.state.hands.spanish = ['jose_blas_molina'];
+    g.playCard(SIDE.SPANISH, 'jose_blas_molina', { area: 10 });
+    g.executeMovement();
+    g.resolve(); // Resolución de T=1: protegida
+    assert.equal(g.state.board[10].spanish, 1);
+    assert.equal(g.state.board[10].french, 2);
+    assert.ok(g.state.effects.joseBlas); // sigue activa para T+1
+    // Turno 2 sin órdenes: la segunda Resolución también queda protegida.
+    g.startOrders();
+    g.startMovement();
+    g.executeMovement();
+    g.resolve();
+    assert.equal(g.state.board[10].spanish, 1);
+    assert.equal(g.state.effects.joseBlas, null); // expira tras la Resolución de T+1
+    assert.ok(!g.state.inPlay.spanish.includes('jose_blas_molina'));
   });
 });
 

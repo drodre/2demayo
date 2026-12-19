@@ -27,7 +27,7 @@ export const CARDS = {
   // ================= CARTAS ESPAÑOLAS (dorso rojo) =================
   jose_blas_molina: {
     id: 'jose_blas_molina', name: 'José Blas Molina y Soriano', side: 'spanish', status: 'partial',
-    phases: ['movement'], effect: 'protect_group', duration: 'until_next_movement_phase',
+    phases: ['movement', 'resolution'], effect: 'protect_group', duration: 'this_resolution_plus_next_if_played_in_movement',
     catalogStatus: CATALOG_STATUS.PARTIAL,
     printed: printed('José Blas Molina y Soriano', 'Movimiento y/o Resolución', 'Juega esta carta en la Fase de Movimiento y/o Resolución.',
       'Una agrupación Española de hasta 2 unidades elude la Fase de Resolución este turno, y puede, en la siguiente Fase de Movimiento abandonar una zona en liza sin dejar atrás unidades.',
@@ -148,7 +148,7 @@ export const CARDS = {
   },
   colaboracion: {
     id: 'colaboracion', name: 'Colaboración con los franceses', side: 'french', status: 'known', playImmediately: true, effect: 'spanish_discard',
-    catalogStatus: CATALOG_STATUS.PARTIAL,
+    catalogStatus: CATALOG_STATUS.IMPLEMENTED,
     printed: printed('Colaboración con los franceses (Afrancesados)', null, 'Juega esta carta inmediatamente.',
       'El jugador Español debe descartar, de su mano, una carta al azar.',
       'El jugador Español debe descartar, de su mano, una carta al azar.'),
@@ -171,7 +171,7 @@ export const CARDS = {
   },
   turba: {
     id: 'turba', name: 'La Turba se Dispersa', side: 'french', status: 'known', playImmediately: true,
-    effect: 'spanish_split_once', duration: 'this_turn', catalogStatus: CATALOG_STATUS.PARTIAL,
+    effect: 'spanish_split_once', duration: 'this_turn', catalogStatus: CATALOG_STATUS.IMPLEMENTED,
     printed: printed('La turba se dispersa', null, 'Revela esta carta inmediatamente.',
       'Una agrupación Española puede separarse en dos grupos en el próximo movimiento.',
       'Una agrupación Española puede separarse en dos grupos en el próximo movimiento.',

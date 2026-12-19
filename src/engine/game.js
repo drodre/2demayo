@@ -301,6 +301,32 @@ export class Game {
 
   #validateCardTarget(side, card, target) {
     const st = this.state;
+    if (card.effect === 'protect_group') {
+      // José Blas Molina — impreso: «una agrupación Española de hasta 2 unidades
+      // elude la Fase de Resolución este turno»; jugable en Movimiento y/o Resolución.
+      if (st.phase === PHASE.RESOLUTION && st.resolutionApplied) {
+        throw new Error(`${card.name}: la Resolución de este turno ya se ha aplicado`);
+      }
+      const spanishInArea = st.board[target.area]?.spanish ?? 0;
+      if (target.area == null || spanishInArea <= 0) {
+        throw new Error(`${card.name}: se necesita un área con grupo español`);
+      }
+      if (spanishInArea > 2) {
+        throw new Error(
+          `${card.name}: solo protege agrupaciones de hasta 2 unidades ` +
+          `(el área ${target.area} tiene ${spanishInArea})`,
+        );
+      }
+      return { area: target.area };
+    }
+    if (card.effect === 'spanish_discard') {
+      // Colaboración: el descarte aleatorio no necesita objetivo; `discardCardId`
+      // es un override opcional de compatibilidad y debe existir en la mano.
+      if (target?.discardCardId != null && !st.hands.spanish.includes(target.discardCardId)) {
+        throw new Error(`Colaboración: ${target.discardCardId} no está en la mano española`);
+      }
+      return { discardCardId: target?.discardCardId ?? null };
+    }
     if (card.effect === 'double_movement') {
       if (side !== SIDE.FRENCH || st.phase !== PHASE.MOVEMENT || st.movementExecuted) {
         throw new Error(`${card.name}: debe jugarse en Movimiento, tras revelar y antes de ejecutar`);
@@ -814,27 +840,36 @@ export class Game {
         this.#log(`Fuego Cerrado: se repetirá Resolución en la zona ${target.area} si conserva contienda.`);
         break;
       case 'protect_group': {
-        // José Blas Molina y Soriano [DERIVADO, ej. turnos 1-2]
-        if (target.area == null || (st.board[target.area]?.spanish ?? 0) <= 0) {
-          throw new Error(`${card.name}: se necesita un área con grupo español`);
-        }
-        st.effects.joseBlas = { area: target.area, expiresAfterTurn: st.turn + 1 };
+        // José Blas Molina y Soriano [DERIVADO, ej. turnos 1-2]. Objetivo ya validado
+        // en #validateCardTarget (área con grupo español de hasta 2 unidades).
+        // Impreso: «elude la Fase de Resolución este turno». Jugada en Resolución cubre
+        // solo esa Resolución; jugada en Movimiento cubre también la del turno
+        // siguiente (T+1), según el comportamiento documentado del motor.
+        const expiresAfterTurn = st.phase === PHASE.RESOLUTION ? st.turn : st.turn + 1;
+        st.effects.joseBlas = { area: target.area, expiresAfterTurn };
         this.#log(
-          `${card.name}: el grupo español del área ${target.area} no sufre bajas y puede salir ` +
-          `completo de zona contestada hasta la Movimiento del turno ${st.turn + 1}.`,
+          st.phase === PHASE.RESOLUTION
+            ? `${card.name}: el grupo español del área ${target.area} no sufre bajas durante esta Resolución.`
+            : `${card.name}: el grupo español del área ${target.area} no sufre bajas y puede salir ` +
+              `completo de zona contestada hasta la Movimiento del turno ${st.turn + 1}.`,
         );
         break;
       }
       case 'spanish_discard': {
-        // Colaboración con los franceses [CONFIRMADO ej. turno 2]
+        // Colaboración con los franceses [CONFIRMADO ej. turno 2]. Impreso: España
+        // descarta una carta «al azar»; sin `discardCardId` se usa el RNG de la
+        // partida (determinista por semilla). El override explícito se conserva por
+        // compatibilidad previa y ya fue validado en #validateCardTarget.
         const hand = st.hands.spanish;
         if (hand.length === 0) {
           this.#log('Colaboración: la mano española está vacía, sin efecto.');
           break;
         }
-        let discardId = target.discardCardId ?? hand[0];
-        if (!hand.includes(discardId)) {
-          throw new Error(`Colaboración: ${discardId} no está en la mano española`);
+        let discardId;
+        if (target.discardCardId != null) {
+          discardId = target.discardCardId;
+        } else {
+          discardId = hand[Math.floor(this.rng() * hand.length)];
         }
         hand.splice(hand.indexOf(discardId), 1);
         st.discards.spanish.push(discardId);
@@ -1782,9 +1817,10 @@ export class Game {
 
     if (deferAdvance) return;
 
-    // Expiración de José Blas: la protección cubre la Resolución del turno en que se
-    // jugó (T) y también la del turno siguiente (T+1), y el permiso de salida completa
-    // en el Movimiento de T+1; el efecto se retira tras aplicar la Resolución de T+1.
+    // Expiración de José Blas: jugada en Movimiento, la protección cubre la Resolución
+    // de T y la de T+1 (con permiso de salida completa en el Movimiento de T+1); jugada
+    // en Resolución cubre solo la actual. En ambos casos se retira tras aplicar la
+    // Resolución que cierra su duración (`expiresAfterTurn`).
     if (st.effects.joseBlas && st.turn >= st.effects.joseBlas.expiresAfterTurn) {
       const idx = st.inPlay.spanish.indexOf('jose_blas_molina');
       if (idx !== -1) st.inPlay.spanish.splice(idx, 1);

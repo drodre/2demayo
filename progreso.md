@@ -4,7 +4,7 @@
 
 - El mapa de `tablero.pdf` está incorporado en `src/engine/board.js`: 21 áreas, referencias visuales y adyacencias digitales. Se conserva `7↔9` por reglamento. La Puerta de Atocha aparece como referencia visual a la derecha del área 13 y fuera del recinto; la entrada reglamentaria sigue siendo la 16. La leyenda recortada no se reconstruyó.
 - Se catalogaron 22 cartas impresas, 11 por bando, a partir de `bando_español.pdf` y `bando_frances.pdf`. La transcripción y comparación permanecen en `src/engine/cards.js` y `CARD-CATALOG.md`.
-- Última validación reportada (no ejecutada ahora): `npm test` terminó con código 0 y registró 158 pruebas; `node --test test/cards.test.js` terminó con código 0, `3/3`.
+- Última validación reportada (no ejecutada ahora): `npm test` terminó con código 0 y registró 166 pruebas; `node --test test/cards.test.js` terminó con código 0, `3/3`.
 
 ## Tandas aprobadas e implementadas
 
@@ -32,21 +32,21 @@ El flujo protege las operaciones de Movimiento/Resolución: las elecciones pendi
 ## Deuda y pendientes confirmados
 
 1. ~~Prioridad documental~~ Corregido: `CARD-CATALOG.md` ya refleja que el motor aplica la protección de Molina también durante la Resolución del turno siguiente (T+1) y la retira después de esa Resolución.
-2. Mantener documentadas como `partial` estas cartas, sin ajustar funcionalidad salvo autorización explícita:
-   - **Molina:** el motor solo permite jugarla en Movimiento; no valida el máximo impreso de 2 unidades; no omite la Resolución, sino que evita las bajas españolas de la zona protegida. Conserva el permiso de salida completa para el Movimiento siguiente.
-   - **Colaboración:** el impreso exige descartar una carta española al azar; el runtime exige juego inmediato, pero permite seleccionar qué carta descartar por compatibilidad previa.
-   - **Turba:** el texto español dice «Revela esta carta inmediatamente» y el inglés «Play this card immediately»; el motor la juega en Preparación y permite una sola división en el Movimiento de ese mismo turno.
+2. Completion de cartas `partial` (autorizado e implementado):
+   - **Molina:** jugable ahora en Movimiento y/o Resolución; verifica el límite impreso de 2 unidades (un objetivo inválido no consume la carta). Jugada en Movimiento protege la Resolución de T y la de T+1; jugada en Resolución protege solo esa Resolución y expira al aplicarla. Sigue `partial` solo por la interpretación de «elude la Resolución» pendiente de confirmación (el motor evita las bajas españolas en vez de omitir la zona).
+   - **Colaboración:** ahora `implemented`. Descarta al azar con el RNG con semilla de la partida por defecto; `discardCardId` se conserva como override explícito de compatibilidad y se valida antes de consumir la carta.
+   - **Turba:** ahora `implemented`. Sin diferencia funcional con el impreso (ES «Revela» / EN «Play»): juego inmediato en Preparación y división en el Movimiento de ese mismo turno.
 3. `CARD-CATALOG.md` conserva la deuda documental restante de sus estados/comparaciones; no se corrige en esta tarea.
 
 ## Próximos opcionales (no comprometidos)
 
 - Recorrido interactivo en navegador de la implementación web.
 - Verificación adicional del reglamento físico y de hipótesis aún señaladas en `DEVELOPMENT.md`.
-- Completar diferencias funcionales de cartas `partial` solo tras autorización explícita.
+- ~~Completar diferencias funcionales de cartas `partial`~~ Hecho con autorización explícita (ver deuda 2); solo queda la interpretación de «elude» de Molina pendiente de confirmación.
 
 ## Evidencia de corrección
 
-- `npm test`: 158 pruebas.
+- `npm test`: 166 pruebas (158 anteriores + 8 nuevas de Molina y Colaboración).
 - Regresión de instrucciones: una prueba con 13 instrucciones.
 - Revisión de la corrección: aprobada.
 - Recorrido interactivo en navegador: pendiente.
