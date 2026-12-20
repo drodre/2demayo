@@ -35,6 +35,45 @@ describe('catálogo físico de cartas', () => {
     }
   });
 
+  test('las cartas españolas conservan sus títulos canónicos', () => {
+    const expected = {
+      jose_blas_molina: 'José Blas Molina y Soriano',
+      daoiz: 'Capitán Luis Daoiz',
+      velarde: 'Capitán Pedro Velarde',
+      jacinto_ruiz: 'Teniente Jacinto Ruiz',
+      alcalde_mostoles: 'El Alcalde de Móstoles',
+      presos_carcel: 'Presos de la Cárcel Real',
+      soldados_cuarteles: 'Los soldados se escapan de los cuarteles',
+      manolas: 'Las "Manolas" de la Puerta de Toledo',
+      tiesto_legrand: 'Un tiesto mata al hijo del General Legrand',
+      heroinas: 'Las Heroínas del 2 de Mayo',
+      ordenes_interceptadas: 'Órdenes interceptadas',
+    };
+    for (const [id, title] of Object.entries(expected)) {
+      assert.equal(CARDS[id].name, title, `${id}: name`);
+      assert.equal(CARDS[id].printed.title, title, `${id}: printed.title`);
+    }
+  });
+
+  test('las cartas francesas conservan sus títulos canónicos', () => {
+    const expected = {
+      murat: 'Mariscal Murat',
+      turba: 'La turba se dispersa',
+      colaboracion: 'Colaboración con los franceses',
+      paz_paz: 'Paz, paz... que todo esta compuesto',
+    };
+    for (const [id, title] of Object.entries(expected)) {
+      assert.equal(CARDS[id].name, title, `${id}: name`);
+      assert.equal(CARDS[id].printed.title, title, `${id}: printed.title`);
+    }
+  });
+
+  test('las cinco fichas confirmadas quedan implementadas en el catálogo fuente', () => {
+    for (const id of ['jose_blas_molina', 'presos_carcel', 'artilleria', 'colaboracion', 'turba']) {
+      assert.equal(CARDS[id].catalogStatus, 'implemented', id);
+    }
+  });
+
   test('los helpers runtime mantienen la compatibilidad de Artillería', () => {
     const state = {
       inPlay: { french: ['artilleria'] },

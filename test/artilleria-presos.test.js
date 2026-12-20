@@ -107,7 +107,7 @@ describe('segunda tanda: Artillería y Presos', () => {
     assert.equal(game.state.board[9].french, 4);
   });
 
-  test('Presos: una cadena 1→1→1 proyecta 3, cancela aunque pierda el swap y no omite Resolución', () => {
+  test('Presos de la Cárcel Real: una cadena 1→1→1 proyecta 3, cancela aunque pierda el swap y no omite Resolución', () => {
     const game = new Game();
     game.state.board[5] = { french: 0, spanish: 1 };
     game.state.board[8] = { french: 0, spanish: 1 };

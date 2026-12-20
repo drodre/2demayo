@@ -16,7 +16,7 @@ function reveal(game, spanish = [], french = []) {
 }
 
 describe('cancelaciones autorizadas de órdenes', () => {
-  test('Heroínas cancela una orden española inequívoca y la carta se consume', () => {
+  test('Las Heroínas del 2 de Mayo cancela una orden española inequívoca y la carta se consume', () => {
     const game = movementGame();
     reveal(game, [order(4, 3), order(8, 5)]);
     const selected = game.state.orders.spanish[1].orderId;
@@ -47,7 +47,7 @@ describe('cancelaciones autorizadas de órdenes', () => {
     assert.deepEqual(late.state.hands.spanish, ['ordenes_interceptadas']);
   });
 
-  test('Paz… solo en turno 10 y Francia elige una agrupación española', () => {
+  test('Paz, paz... que todo esta compuesto: solo en turno 10 y Francia elige una agrupación española', () => {
     const game = movementGame(10);
     reveal(game, [order(4, 3), order(8, 5)]);
     const selected = game.state.orders.spanish[0].orderId;
@@ -140,7 +140,7 @@ describe('cancelaciones autorizadas de órdenes', () => {
     assert.equal(game.state.board[5].french, 2);
   });
 
-  test('Manolas cancela exactamente una entrada externa a 20 y no consume su reserva', () => {
+  test('Las "Manolas" de la Puerta de Toledo cancela exactamente una entrada externa a 20 y no consume su reserva', () => {
     const game = movementGame(3);
     reveal(game, [], [enterOrder(20), enterOrder(1)]);
     game.state.hands.spanish.push('manolas');
@@ -159,7 +159,7 @@ describe('cancelaciones autorizadas de órdenes', () => {
     assert.equal(game.state.reserves.gates[1], reservesBefore[1] - 2);
   });
 
-  test('Manolas no amplía elegibilidad: interior, otra puerta y orden ya cancelada son inválidos sin consumo', () => {
+  test('Las "Manolas" de la Puerta de Toledo no amplía elegibilidad: interior, otra puerta y orden ya cancelada son inválidos sin consumo', () => {
     const cases = [
       [order(1, 2), 20],
       [enterOrder(1), 20],
@@ -185,7 +185,7 @@ describe('cancelaciones autorizadas de órdenes', () => {
     assert.deepEqual(game.state.hands.spanish, ['manolas']);
   });
 
-  test('Manolas exige seleccionar presencia española, sin imponer que esté en 20', () => {
+  test('Las "Manolas" de la Puerta de Toledo exige seleccionar presencia española, sin imponer que esté en 20', () => {
     const game = movementGame(3);
     reveal(game, [], [enterOrder(20)]);
     game.state.hands.spanish.push('manolas');

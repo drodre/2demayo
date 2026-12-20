@@ -3,12 +3,12 @@
 //
 // Formato del juego físico: "origen → destino" (p.ej. 4-5).
 // El jugador español normalmente mueve el grupo completo; con la carta
-// "La Turba se Dispersa" debe indicar el nº de cubos de cada parte.
+// "La turba se dispersa" debe indicar el nº de cubos de cada parte.
 // El jugador francés decide el nº de cubos al EJECUTAR (después de ver
 // el movimiento español), mediante asignaciones (allocations).
 // ============================================================
 
-/** Orden normal de movimiento. `cubes` solo se usa con La Turba se Dispersa.
+/** Orden normal de movimiento. `cubes` solo se usa con La turba se dispersa.
  * El cuarto argumento conserva compatibilidad y permite marcar explícitamente
  * una orden de Caballería (`{ cavalry: true, via, conditionedOn: 'caballeria' }`). */
 export function order(from, to, cubes = null, options = {}) {

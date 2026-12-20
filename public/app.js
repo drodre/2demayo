@@ -1,6 +1,7 @@
 import { LocalSession, SIDE, PHASE } from '/src/web/game-session.js';
-import { AREA_IDS, neighbors } from '/src/engine/index.js';
+import { AREA_IDS, neighbors, CARDS } from '/src/engine/index.js';
 import { physicalInstructions } from '/src/web/physical-instructions.js';
+import { bindRuizButtons } from '/src/web/ui-bindings.js';
 
 const app = document.querySelector('#app');
 const session = new LocalSession({ seed: 2 });
@@ -11,7 +12,11 @@ let error = '';
 const sideName = (s) => s === SIDE.SPANISH ? 'España' : 'Francia';
 const phaseName = (p) => ({ orders: 'Órdenes', movement: 'Movimiento', resolution: 'Resolución', game_over: 'Fin de partida' }[p] ?? p);
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-const orderText = (o) => o.enter ? `fuera → ${o.to}` : `${o.from} → ${o.to}`;
+const cardName = (cardId) => CARDS[cardId]?.name ?? cardId;
+const orderText = (o) => o.enter ? `fuera → ${o.to}` : `${o.cubes == null ? '' : `${o.cubes} cubos `}${o.from} → ${o.to}`;
+const publicError = (message) => /carta inmediata pendiente|inmediatamente antes de (continuar|activar|denegar|otra decisión|salir|confirmar)/i.test(message)
+  ? 'Hay una carta inmediata pendiente; debe jugarse inmediatamente antes de continuar'
+  : message;
 
 function render() {
   const pub = session.publicModel();
@@ -28,36 +33,125 @@ function render() {
         ${privateView(own, pub, s)}
       </article>
     </section>
-    <section class="panel log"><h2>Decisiones y límites</h2><p>Partida local de dos personas: privacidad visual, no seguridad ante DevTools. El acompañante no resuelve decisiones físicas, cartas no implementadas ni bot.</p><ul>${pub.log.map((l) => `<li>${esc(l.msg)}</li>`).join('')}</ul></section>`;
+    <section class="panel log" aria-live="polite" aria-atomic="false"><h2>Información de la partida</h2><p>Partida local de dos personas: privacidad visual, no seguridad ante DevTools. Aquí se anuncian fases y eventos públicos, sin cartas privadas ni decisiones ocultas.</p><ul>${pub.log.map((l) => `<li><small>Turno ${l.turn} · ${phaseName(l.phase)}</small> ${esc(l.msg)}</li>`).join('')}</ul></section>`;
   bind();
+}
+
+function orderOptions(own, side, predicate = () => true) {
+  return (own.revealedOrders?.[side] ?? []).filter(predicate)
+    .map((o) => `<option value="${esc(o.orderId)}">${esc(o.orderId)} · ${orderText(o)}</option>`).join('');
+}
+
+function cardAreas(card, phase, pub, state) {
+  if (card.effect === 'protect_group') return AREA_IDS.filter((a) => state.board[a].spanish > 0 && state.board[a].spanish <= 2);
+  if (card.id === 'daoiz') return [2, 3, 4].filter((a) => state.board[a].spanish > 0);
+  if (card.id === 'tropas_elite') return AREA_IDS.filter((a) => state.board[a].french > 0);
+  if (card.effect === 'repeat_resolution') return pub.contestedAreas;
+  if (card.id === 'velarde') return [2, 3, 4].filter((a) => state.board[a].spanish > 0);
+  if (phase === PHASE.RESOLUTION) return pub.contestedAreas;
+  return AREA_IDS;
+}
+
+function orderSelector(own, card, state) {
+  const effect = card.effect;
+  if (effect === 'double_movement') return orderOptions(own, SIDE.FRENCH, (o) => o.cavalry && o.conditionedOn === 'caballeria' && !o.enter);
+  if (effect === 'cancel_french_movement_order') return orderOptions(own, SIDE.FRENCH, (o) => !o.enter);
+  if (effect === 'cancel_french_entry_to_20') return orderOptions(own, SIDE.FRENCH, (o) => o.enter && o.to === 20);
+  if (effect === 'cancel_spanish_movement_order' || effect === 'cancel_own_movement_order' || effect === 'unlock_artillery_areas') {
+    return orderOptions(own, SIDE.SPANISH, (o) => !o.enter);
+  }
+  return '';
+}
+
+function cardControls(own, pub, state) {
+  const phase = pub.phase;
+  const playable = own.hand.filter((id) => CARDS[id]?.phases?.includes(phase));
+  const actions = playable.map((id) => {
+    const card = CARDS[id];
+    const areas = cardAreas(card, phase, pub, state).map((a) => `<option value="${a}">${a}</option>`).join('');
+    let fields = '';
+    if (['resolution_strength_bonus', 'repeat_resolution', 'recruit_red', 'recruit_blue', 'protect_group'].includes(card.effect)) fields = `<select data-card-area="${id}">${areas}</select>`;
+    else if (card.effect === 'unlock_artillery_areas') {
+      const targetAreas = [15, 16];
+      fields = `<select data-card-area="${id}">${targetAreas.map((a) => `<option value="${a}">${a}</option>`).join('')}</select><select data-card-order="${id}">${orderSelector(own, card, state)}</select>`;
+    } else if (['double_movement', 'cancel_own_movement_order', 'cancel_french_movement_order', 'cancel_spanish_movement_order'].includes(card.effect)) {
+      fields = `<select data-card-order="${id}">${orderSelector(own, card, state)}</select>`;
+    } else if (card.effect === 'cancel_french_entry_to_20') {
+      const spanishAreas = AREA_IDS.filter((a) => state.board[a].spanish > 0);
+      fields = `<select data-card-area="${id}">${spanishAreas.map((a) => `<option value="${a}">${a}</option>`).join('')}</select><select data-card-order="${id}">${orderSelector(own, card, state)}</select>`;
+    }
+    return `<div class="card-action"><b>${esc(card.name)}</b> ${fields}<button data-play-card="${esc(id)}">Jugar</button></div>`;
+  }).join('');
+  const hasRuiz = own.hand.includes('jacinto_ruiz');
+  const hasAlcalde = own.hand.includes('alcalde_mostoles');
+  const hasFusilamientos = state.inPlay.french.includes('fusilamientos');
+  const victory = own.side === SIDE.SPANISH && hasRuiz && !pub.pendingImmediate && (hasAlcalde || hasFusilamientos)
+    ? `<div class="card-action"><b>${cardName('jacinto_ruiz')}</b>${hasAlcalde ? ` <button data-ruiz="pair">Ruiz + ${cardName('alcalde_mostoles')}</button>` : ''}${hasFusilamientos ? ` <button data-ruiz="fusilamientos">Ruiz + ${cardName('fusilamientos')}</button>` : ''}</div>` : '';
+  return actions || victory ? `<section class="card-controls"><h3>Cartas disponibles</h3>${actions}${victory}</section>` : '';
+}
+
+function pendingControls(own, state) {
+  const pending = own.pendingDecision;
+  if (!pending || pending.actor !== own.side) return '';
+  const options = pending.eligibleOrderIds.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
+  return `<section class="pending"><b>Decisión pendiente: ${pending.type === 'tiesto' ? 'Un tiesto mata al hijo del General Legrand' : 'Desorden'}</b><select id="pending-order">${options}</select><button id="resolve-pending">Resolver elección</button></section>`;
 }
 
 function privateView(own, pub, state) {
   if (pub.phase === PHASE.PREPARATION) {
-    if (!pub.startingCardsDone) return `<div class="handoff"><h3>Preparación del turno ${pub.turn}</h3><p>Elige en esta pantalla la carta inicial francesa. Artillería no se juega automáticamente: la elección y su efecto deben coincidir con el tablero físico.</p><div class="actions"><button data-start-card="artilleria" class="primary">Elegir Artillería</button><button data-start-card="murat">Elegir Murat</button></div></div>`;
-    return `<div class="handoff"><h3>Preparación elegida</h3><p>Francia eligió ${state.inPlay.french.includes('artilleria') ? 'Artillería (jugada de inmediato)' : 'Murat (en la mano)'}. Comprueba que la mesa física coincide antes de abrir Órdenes.</p><button id="ack-starting-cards" class="primary">Confirmar preparación física y abrir Órdenes</button></div>`;
+    if (!pub.startingCardsDone) return `<div class="handoff"><h3>Preparación del turno ${pub.turn}</h3><p>Elige en esta pantalla la carta inicial francesa. ${cardName('artilleria')} no se juega automáticamente: la elección y su efecto deben coincidir con el tablero físico.</p><div class="actions"><button data-start-card="artilleria" class="primary">Elegir ${cardName('artilleria')}</button><button data-start-card="murat">Elegir ${cardName('murat')}</button></div>${cardControls(own, pub, state)}</div>`;
+    if (pub.turn === 1) {
+      const choice = own.startingCardChoice;
+      // Antes se derivaba de `cardName(state.inPlay.french.includes('artilleria') ? 'artilleria' : 'murat')`;
+      // ahora solo se usa el dato privado de Francia para no filtrar Murat.
+      const confirmation = choice
+        ? `Francia eligió ${cardName(choice)}${choice === 'artilleria' ? ' (jugada de inmediato)' : ''}. Comprueba que la mesa física coincide antes de abrir Órdenes.`
+        : 'La preparación inicial ya fue elegida. Comprueba que la mesa física coincide antes de abrir Órdenes.';
+      return `<div class="handoff"><h3>Preparación elegida</h3><p>${confirmation}</p>${cardControls(own, pub, state)}<button id="ack-starting-cards" class="primary">Confirmar preparación física y abrir Órdenes</button></div>`;
+    }
+    const confirmed = own.preparationAcknowledged;
+    if (confirmed) return `<div class="handoff"><h3>Preparación confirmada</h3><p>Tu decisión está cerrada. Pasa el dispositivo a la otra persona.</p></div>`;
+    const immediate = own.hand.filter((cardId) => CARDS[cardId]?.playImmediately);
+    const preparationCards = cardControls(own, pub, state);
+    const drawBlocked = confirmed || own.preparationDrawn || own.drawDenied || own.hasDeniedDraw || pub.pendingImmediate > 0;
+    const deny = own.canDenyDraw
+      ? '<button id="deny-draw">Denegar robo rival</button>'
+      : (own.drawDenied ? '<p class="hint">El rival ha denegado tu robo.</p>'
+        : (own.hasDeniedDraw ? '<p class="hint">Has denegado el robo rival este turno.</p>' : ''));
+    const drawLabel = own.drawDenied ? 'Robo denegado'
+      : own.hasDeniedDraw ? 'Robo rival denegado'
+        : own.preparationDrawn ? 'Carta robada' : 'Robar carta';
+    return `<div class="handoff"><h3>Preparación del turno ${pub.turn}</h3><p>Cartas en tu mano: ${own.hand.length ? own.hand.map((cardId) => esc(cardName(cardId))).join(', ') : 'ninguna'}</p>${immediate.map((cardId) => `<button data-play-card="${esc(cardId)}">Jugar ${esc(cardName(cardId))} inmediatamente</button>`).join(' ')}${preparationCards}${deny}<button id="draw" ${drawBlocked ? 'disabled' : ''}>${drawLabel}</button><button id="ack-preparation" class="primary" ${confirmed ? 'disabled' : ''}>${confirmed ? 'Preparación confirmada' : 'Confirmar Preparación'}</button>${pub.pendingImmediate ? '<p class="hint">Hay una carta que debe jugarse inmediatamente.</p>' : ''}</div>`;
   }
-  if (pub.phase === PHASE.ORDERS && own.ownConfirmed) return `<div class="handoff"><h3>Pantalla neutra de pase</h3><p>Paquete confirmado. Pasa el dispositivo a la otra persona.</p><p>No se muestran aquí tus órdenes ni la mano rival.</p></div>`;
+  if (pub.phase === PHASE.ORDERS && own.ownConfirmed) return `${cardControls(own, pub, state)}<div class="handoff"><h3>Pantalla neutra de pase</h3><p>Paquete confirmado. Pasa el dispositivo a la otra persona.</p><p>No se muestran aquí tus órdenes ni la mano rival.</p></div>`;
   if (pub.phase === PHASE.ORDERS) return `
+    ${cardControls(own, pub, state)}
     <p class="privacy">La otra persona no ve este borrador durante el relevo.</p>
-    <p>Cartas en tu mano: ${own.hand.length ? own.hand.map(esc).join(', ') : 'ninguna'}</p>
+    <p>Cartas en tu mano: ${own.hand.length ? own.hand.map((cardId) => esc(cardName(cardId))).join(', ') : 'ninguna'}</p>
     <label>Origen <select id="from"><option value="">elige un área</option>${AREA_IDS.filter((a) => state.board[a][activeSide] > 0).map((a) => `<option value="${a}">${a} (${state.board[a][activeSide]} cubos)</option>`).join('')}</select></label>
     <label>Destino <select id="to"><option value="">elige destino</option>${(selectedFrom ? neighbors(Number(selectedFrom)) : AREA_IDS).map((a) => `<option value="${a}">${a}</option>`).join('')}</select></label>
+    ${own.turbaActive && activeSide === SIDE.SPANISH ? '<label>Cubos (Turba; deja vacío para mover el grupo completo) <input id="cubes" type="number" min="1" step="1" placeholder="grupo completo"></label>' : ''}
+    ${activeSide === SIDE.FRENCH && own.hand.includes('murat') ? '<label><input id="condition-murat" type="checkbox"> Condicionar esta orden a Mariscal Murat</label>' : ''}
+    ${activeSide === SIDE.FRENCH && own.hand.includes('caballeria') ? '<label>Ruta C: intermedia <select id="via"><option value="">sin Caballería</option><option value="14">14</option><option value="15">15</option><option value="16">16</option></select></label>' : ''}
     <button id="add">Añadir orden</button>
     <h3>Borrador</h3>${draftList(own)}
     <div class="actions"><button id="pass">Pasar sin ordenar</button><button id="confirm" class="primary">Confirmar paquete</button></div>
     <p class="hint">Confirmar no revela nada todavía. Solo cuando ambas personas confirmen se abre Movimiento.</p>`;
   if (pub.phase === PHASE.MOVEMENT) {
     const orders = state.orders;
-    if (state.movementExecuted) return `<h3>Instrucciones para el tablero físico</h3><p class="instruction">El motor ya calculó el Movimiento. Traslada ahora los cubos según estos cambios y verifica la mesa pública:</p><ul>${physicalInstructions(state.log, state.turn, PHASE.MOVEMENT).map((l) => `<li>${esc(l.msg)}</li>`).join('')}</ul><button id="ack-movement" class="primary">Confirmar sincronización del Movimiento</button>`;
-    return `<h3>Paquetes revelados</h3><div class="revealed"><b>España</b>${orders.spanish.length ? orders.spanish.map((o) => `<div>${orderText(o)}</div>`).join('') : '<div>pasa</div>'}<b>Francia</b>${orders.french.length ? orders.french.map((o, i) => `<div>${orderText(o)} <label class="inline">cubos <input data-alloc="${i}" type="number" min="1" value="${o.enter ? 1 : state.board[o.from].french}"></label></div>`).join('') : '<div>pasa</div>'}</div>
+    const cards = cardControls(own, pub, state);
+    const pending = pendingControls(own, state);
+    if (state.movementExecuted) return `${cards}<h3>Instrucciones para el tablero físico</h3><p class="instruction">El motor ya calculó el Movimiento. Traslada ahora los cubos según estos cambios y verifica la mesa pública:</p><ul>${physicalInstructions(state.log, state.turn, PHASE.MOVEMENT).map((l) => `<li>${esc(l.msg)}</li>`).join('')}</ul>${pub.movementRecovery ? `<p class="error">Movimiento rechazado: ${esc(pub.movementRecovery.reason)}</p><button id="request-correction">Solicitar corrección bilateral</button>` : ''}<button id="ack-movement" class="primary">Confirmar sincronización del Movimiento</button>`;
+    return `${cards}${pending}${pub.movementRecovery ? `<section class="pending"><b>Movimiento rechazado:</b> ${esc(pub.movementRecovery.reason)}<p>Las órdenes ya reveladas no se cambian unilateralmente. Ambos bandos deben aceptar volver a Órdenes.</p><button id="request-correction">${pub.movementRecovery.requested[activeSide] ? 'Corrección solicitada' : 'Solicitar corrección bilateral'}</button></section>` : ''}<h3>Paquetes revelados</h3><div class="revealed"><b>España</b>${orders.spanish.length ? orders.spanish.map((o) => `<div>${orderText(o)}</div>`).join('') : '<div>pasa</div>'}<b>Francia</b>${orders.french.length ? orders.french.map((o, i) => `<div>${orderText(o)} <label class="inline">cubos <input data-alloc="${i}" type="number" min="1" value="${o.enter ? 1 : state.board[o.from].french}"></label></div>`).join('') : '<div>pasa</div>'}</div>
       <p class="instruction">Francia decide manualmente cuántos cubos compromete en cada orden. La propuesta inicial usa el grupo completo; corrígela si procede.</p>
-      <button id="execute" class="primary">Ejecutar Movimiento con el motor</button>`;
+      <button id="confirm-movement" class="primary">${own.movementConfirmed ? 'Movimiento confirmado' : 'Confirmar cartas y abrir Movimiento'}</button>`;
   }
   if (pub.phase === PHASE.RESOLUTION) {
+    const cards = cardControls(own, pub, state);
     const instructions = physicalInstructions(state.log, state.turn, PHASE.RESOLUTION);
-    if (!own.resolutionPhysicalAcknowledged) return `<h3>Instrucciones de Resolución</h3><p class="instruction">Aplica en el tablero físico las bajas que indique el motor. No avances hasta que ambos hayan verificado la mesa.</p><ul>${instructions.map((l) => `<li>${esc(l.msg)}</li>`).join('')}</ul><button id="ack-resolution" class="primary">Confirmar sincronización de la Resolución</button>`;
-    return `<h3>Resolución sincronizada</h3><p class="instruction">Ambas personas confirmaron que las bajas físicas coinciden con el motor.</p><button id="resolve" class="primary">Avanzar al siguiente turno</button>`;
+    if (own.resolutionPhysicalAcknowledged) return `${cards}<h3>Resolución sincronizada</h3><p class="instruction">Ambas personas confirmaron que las bajas físicas coinciden con el motor.</p><button id="resolve" class="primary">Avanzar al siguiente turno</button>`;
+    const canAcknowledge = state.resolutionApplied && own.resolutionConfirmed;
+    return `${cards}<h3>Cartas de Resolución</h3><p class="instruction">Juega o confirma tus cartas antes de aplicar la Resolución.</p><button id="confirm-resolution" class="primary" ${own.resolutionConfirmed ? 'disabled' : ''}>${own.resolutionConfirmed ? 'Resolución confirmada' : 'Confirmar cartas de Resolución'}</button><h3>Instrucciones de Resolución</h3><p class="instruction">${state.resolutionApplied ? 'Aplica ahora las bajas que indique el motor y confirma la mesa física.' : 'Las bajas se aplicarán cuando ambos confirmen sus cartas.'}</p><ul>${instructions.map((l) => `<li>${esc(l.msg)}</li>`).join('')}</ul>${canAcknowledge ? '<button id="ack-resolution" class="primary">Confirmar sincronización de la Resolución</button>' : ''}`;
   }
   if (pub.phase === PHASE.GAME_OVER) return `<h3>Partida terminada</h3><p>Ganador: ${sideName(pub.winner)}</p>`;
   return '';
@@ -66,18 +160,43 @@ function privateView(own, pub, state) {
 function draftList(own) { return own.ownDraft.length ? `<ol>${own.ownDraft.map((o, i) => `<li>${orderText(o)} <button data-remove="${i}">quitar</button></li>`).join('')}</ol>` : '<p>Aún no hay órdenes.</p>'; }
 
 function bind() {
-  document.querySelectorAll('[data-side]').forEach((b) => b.onclick = () => { activeSide = b.dataset.side; error = ''; render(); });
+  document.querySelectorAll('[data-side]').forEach((b) => b.onclick = () => { activeSide = b.dataset.side; selectedFrom = ''; error = ''; render(); });
   const from = document.querySelector('#from');
   if (from) from.onchange = () => { selectedFrom = from.value; render(); document.querySelector('#from').value = selectedFrom; };
-  const run = (fn) => { try { error = ''; fn(); render(); } catch (e) { error = e.message; render(); } };
+  const run = (fn) => { try { error = ''; fn(); render(); } catch (e) { error = publicError(e.message); render(); } };
   document.querySelectorAll('[data-start-card]').forEach((b) => b.addEventListener('click', () => run(() => session.setupStartingCards(b.dataset.startCard))));
   document.querySelector('#ack-starting-cards')?.addEventListener('click', () => run(() => session.acknowledgeStartingCards()));
-  document.querySelector('#add')?.addEventListener('click', () => run(() => { const to = document.querySelector('#to').value; if (!selectedFrom || !to) throw new Error('Elige origen y destino'); session.addDraft(activeSide, selectedFrom, to); selectedFrom = ''; }));
+  document.querySelector('#draw')?.addEventListener('click', () => run(() => session.draw(activeSide)));
+  document.querySelector('#deny-draw')?.addEventListener('click', () => run(() => session.denyDraw(activeSide)));
+  document.querySelectorAll('[data-play-card]').forEach((b) => b.addEventListener('click', () => run(() => {
+    const id = b.dataset.playCard;
+    const target = {};
+    const area = document.querySelector(`[data-card-area="${id}"]`);
+    const order = document.querySelector(`[data-card-order="${id}"]`);
+    if (area) target[ id === 'manolas' ? 'spanishArea' : 'area' ] = Number(area.value);
+    if (order) target.orderId = order.value;
+    session.playCard(activeSide, id, target);
+  })));
+  bindRuizButtons(document, run, (cardIds) => session.activateSpanishVictory(activeSide, cardIds));
+  document.querySelector('#resolve-pending')?.addEventListener('click', () => run(() => {
+    const id = document.querySelector('#pending-order').value;
+    const pending = session.privateModel(activeSide).pendingDecision;
+    if (pending.type === 'tiesto') session.chooseTiestoLegrandGroup(activeSide, id);
+    else session.chooseDisorderOrder(activeSide, id);
+  }));
+  document.querySelector('#ack-preparation')?.addEventListener('click', () => run(() => session.acknowledgePreparation(activeSide)));
+  document.querySelector('#add')?.addEventListener('click', () => run(() => { const to = document.querySelector('#to').value; if (!selectedFrom || !to) throw new Error('Elige origen y destino'); const cubesInput = document.querySelector('#cubes'); const cubes = cubesInput?.value === '' || !cubesInput ? null : Number(cubesInput.value); if (cubes != null && (!Number.isInteger(cubes) || cubes < 1)) throw new Error('El número de cubos debe ser un entero ≥ 1'); const via = document.querySelector('#via')?.value; const options = via ? { cavalry: true, via: Number(via), conditionedOn: 'caballeria' } : (document.querySelector('#condition-murat')?.checked ? { conditionedOn: 'murat' } : {}); session.addDraft(activeSide, selectedFrom, to, cubes, options); selectedFrom = ''; }));
   document.querySelectorAll('[data-remove]').forEach((b) => b.onclick = () => run(() => session.removeDraft(activeSide, Number(b.dataset.remove))));
   document.querySelector('#confirm')?.addEventListener('click', () => run(() => session.confirm(activeSide)));
   document.querySelector('#pass')?.addEventListener('click', () => run(() => session.pass(activeSide)));
-  document.querySelector('#execute')?.addEventListener('click', () => run(() => { const allocations = [...document.querySelectorAll('[data-alloc]')].map((input) => ({ order: Number(input.dataset.alloc), cubes: Number(input.value) })).filter((a) => a.cubes > 0); session.commitFrenchAllocations(allocations); session.executeMovement(); }));
+  document.querySelector('#confirm-movement')?.addEventListener('click', () => run(() => {
+    const allocations = [...document.querySelectorAll('[data-alloc]')].map((input) => ({ order: Number(input.dataset.alloc), cubes: Number(input.value) })).filter((a) => a.cubes > 0);
+    if (activeSide === SIDE.FRENCH) session.commitFrenchAllocations(allocations);
+    session.confirmMovement(activeSide);
+  }));
+  document.querySelector('#request-correction')?.addEventListener('click', () => run(() => session.requestMovementCorrection(activeSide)));
   document.querySelector('#ack-movement')?.addEventListener('click', () => run(() => session.acknowledgePhysicalMovement()));
+  document.querySelector('#confirm-resolution')?.addEventListener('click', () => run(() => session.confirmResolution(activeSide)));
   document.querySelector('#ack-resolution')?.addEventListener('click', () => run(() => session.acknowledgePhysicalResolution()));
   document.querySelector('#resolve')?.addEventListener('click', () => run(() => session.resolve()));
 }

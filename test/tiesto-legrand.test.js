@@ -12,7 +12,7 @@ function movementGame({ french = 0, spanish = 0, from = 12, to = 13 } = {}) {
   return { game, from, to };
 }
 
-describe('Tiesto mortal', () => {
+describe('Un tiesto mata al hijo del General Legrand', () => {
   test('solo España lo juega tras revelar y una inválida no consume', () => {
     const game = new Game();
     game.state.hands.spanish = ['tiesto_legrand'];

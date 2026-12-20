@@ -68,16 +68,16 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
       fase se aplican también en la segunda pasada, y las bajas de ambas pasadas
       alimentan iniciativa/Ruiz sin consumir efectos dos veces.
 - [x] Iniciativa (quién eliminó más; empate → español) y su efecto en empates.
-- [x] Expiración de efectos por turno (José Blas, Turba, Presos y bonus de Resolución).
+- [x] Expiración de efectos por turno (José Blas Molina y Soriano, La turba se dispersa, Presos de la Cárcel Real y bonus de Resolución).
 - [x] Victoria al final del turno 10 (3 condiciones) + umbral modificable por cartas.
-- [x] Cartas implementadas: José Blas Molina (protección), Colaboración (descarto),
-      La Turba se Dispersa (división española), Los Presos (exención selectiva en
-      Movimiento), Daoiz y Tropas de élite (+1 a agrupación elegida en Resolución),
+- [x] Cartas implementadas: José Blas Molina y Soriano (protección), Colaboración (descarto),
+      La turba se dispersa (división española), Presos de la Cárcel Real (exención selectiva en
+      Movimiento), Capitán Luis Daoiz y Tropas de élite (+1 a agrupación elegida en Resolución),
       Órdenes de Napoleón (reclutamiento francés exacto en Movimiento), Mariscal
-      Murat (hasta 5 agrupaciones francesas en Movimiento), Velarde y Soldados
-      (reclutamiento español exacto), Jacinto Ruiz/Alcalde (umbral, hipótesis),
-      y las cuatro cancelaciones autorizadas: Heroínas, Órdenes interceptadas,
-      Desorden y Paz…; Tiesto mortal (elección francesa y conservación de 1 unidad);
+      Murat (hasta 5 agrupaciones francesas en Movimiento), Capitán Pedro Velarde y Los soldados
+      se escapan de los cuarteles (reclutamiento español exacto), Jacinto Ruiz/Alcalde (umbral, hipótesis),
+      y las cuatro cancelaciones autorizadas: Las Heroínas del 2 de Mayo, Órdenes interceptadas,
+      Desorden y Paz, paz... que todo esta compuesto; Un tiesto mata al hijo del General Legrand (elección francesa y conservación de 1 unidad);
       Caballería (una C de hasta 3, ruta explícita de dos tramos, fuera del cupo).
 
 ## 3. Interpretaciones e hipótesis (VERIFICAR con el juego físico)
@@ -139,9 +139,25 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
    Movimiento se anuncian después de revelar órdenes y antes de `executeMovement()`;
    así Órdenes de Napoleón no altera retroactivamente órdenes ya reveladas.
    Consecuencia: un español que entre en el área de un grupo francés con orden
-   cancela el paquete francés entero ("se cancela el paquete de órdenes").
-6. **Denegar la robadura**: se implementa como "el rival no roba; quien niega sí
-   puede robar". El rulebook es ambiguo ("he either draws a card… or denies").
+   cancela el paquete francés entero ("se cancela el paquete de órdenes"). Si
+   una orden resulta imposible durante la ejecución web de Movimiento, la
+   sesión hace rollback atómico al snapshot inmediatamente anterior a ejecutar
+   Movimiento: revierte los cambios de ese intento (tablero, reservas, órdenes,
+   RNG y marcas de confirmación recuperables), pero conserva las cartas ya
+   jugadas, sus efectos y las decisiones previas. El diagnóstico se conserva
+   sin dejar movimientos ni eventos públicos fantasma; el motor no web mantiene su
+   semántica propia.
+
+   Hay dos transiciones distintas. El rollback del intento es automático y
+   solo deshace los cambios de la ejecución fallida. Volver a Órdenes con
+   consentimiento exige aceptación bilateral y restaura el snapshot anterior a
+   revelar/jugar: repone las cartas y los efectos según ese snapshot, sin borrar
+   el conocimiento ya adquirido. En ambos casos los dos bandos deciden de
+   nuevo; nunca se pierde nada silenciosamente.
+6. **Denegar la robadura**: se implementa como una elección excluyente para quien
+   decide: puede robar una carta o denegar la robadura del rival. Quien deniega no
+   roba en esa Preparación y el rival tampoco. El rulebook es ambiguo ("he either
+   draws a card… or denies"), pero esta interpretación es coherente con el motor.
 7. **Jacinto Ruiz / El Alcalde de Móstoles / Fusilamientos**: Ruiz no habilita
    nada solo y Alcalde no es una jugada independiente. La API atómica
    `activateSpanishVictory(['jacinto_ruiz', 'alcalde_mostoles'])` consume ambas
@@ -153,9 +169,9 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
    sin avanzar fase/turno ni reemplazar el resultado. Fusilamientos se revela
    automáticamente al robar, queda en `inPlay.french` de forma permanente y no
    entra en mano ni se descarta.
-8. **Reclutamiento autorizado**: en Preparación, **Pedro Velarde** exige elegir 2,
+8. **Reclutamiento autorizado**: en Preparación, **Capitán Pedro Velarde** exige elegir 2,
    3 o 4 con al menos una unidad española y coloca exactamente 1 unidad,
-   consumiendo 1 reserva roja. **Soldados se escapan de sus cuarteles** exige
+   consumiendo 1 reserva roja. **Los soldados se escapan de los cuarteles** exige
    elegir cualquier zona (incluida una vacía), coloca exactamente 1 unidad y
    consume 1 reserva roja; ambas cartas se validan antes de consumir la carta y
    solo Soldados tiene límite, hasta el turno 6 inclusive. **Órdenes de Napoleón**
@@ -171,17 +187,17 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
    (cada baraja el mazo del rival). Implementado así (mazo propio barajado al
    inicio por el propio motor con semilla). Verificar si es errata.
 11. **Cancelaciones autorizadas**: se juegan en Movimiento después de revelar y
-   antes de ejecutar. Las órdenes reciben `orderId` estable. Manolas exige
+   antes de ejecutar. Las órdenes reciben `orderId` estable. Las "Manolas" de la Puerta de Toledo exigen
    `{ orderId, spanishArea }` y cancela solo una entrada francesa externa
-   (`enter: true`) a la zona 20; Heroínas cancela una española, Interceptadas
-   una francesa antes del turno 10, y Paz… una española solo en el turno 10.
+   (`enter: true`) a la zona 20; Las Heroínas del 2 de Mayo cancela una española,
+   Órdenes interceptadas una francesa antes del turno 10, y Paz, paz... que todo esta compuesto una española solo en el turno 10.
    Desorden se juega por Francia pero deja una decisión pendiente para España:
    `chooseDisorderOrder('spanish', { orderId })`; mientras exista,
    `executeMovement()` y `resolve()` lanzan error. El silencio no elige y
    Francia no puede suministrar el objetivo. Durante esa ventana se bloquean
    las otras cancelaciones antes de consumir la carta, para que la lista de
    candidatas no quede obsoleta.
-12. **Manolas y ubicación española**: el texto impreso y el rulebook no dicen
+12. **Las "Manolas" de la Puerta de Toledo y ubicación española**: el texto impreso y el rulebook no dicen
    que la unidad o agrupación española tenga que estar en la zona 20. El ejemplo
    de juego solo señala que Phil mantuvo un cubo en la zona 20 y no especifica
    una ubicación de Manolas. Se exige, no obstante, seleccionar explícitamente
@@ -189,7 +205,7 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
    “unidad/agrupación española”, sin inventar una restricción de ubicación. La entrada cancelada se elimina
    antes de ejecutar; no coloca cubos ni consume reservas de la puerta, y las
    órdenes/asignaciones supervivientes se conservan por identidad estable.
-14. **Tiesto mortal**: España lo juega en Movimiento después de revelar y antes de ejecutar. Solo son elegibles grupos franceses del tablero (`enter: false`) con una orden de movimiento y al menos 2 unidades; Francia elige por un `orderId` de esa agrupación. La elección se guarda como `effects.tiestoPending` y bloquea Movimiento/Resolución hasta resolverse. Para evitar eludirlo con división o reasignación, todas las órdenes del origen deben recibir exactamente grupo−1 cubos en conjunto (cada orden sigue necesitando al menos 1), de modo que queda exactamente 1 en el origen. Una sola unidad, una doble orden imposible o una asignación incompatible no es elegible/puede ejecutar. La carta no elimina cubos, no consume reservas y no se aplica retroactivamente; el estado pendiente se valida al restaurar.
+14. **Un tiesto mata al hijo del General Legrand**: España lo juega en Movimiento después de revelar y antes de ejecutar. Solo son elegibles grupos franceses del tablero (`enter: false`) con una orden de movimiento y al menos 2 unidades; Francia elige por un `orderId` de esa agrupación. La elección se guarda como `effects.tiestoPending` y bloquea Movimiento/Resolución hasta resolverse. Para evitar eludirlo con división o reasignación, todas las órdenes del origen deben recibir exactamente grupo−1 cubos en conjunto (cada orden sigue necesitando al menos 1), de modo que queda exactamente 1 en el origen. Una sola unidad, una doble orden imposible o una asignación incompatible no es elegible/puede ejecutar. La carta no elimina cubos, no consume reservas y no se aplica retroactivamente; el estado pendiente se valida al restaurar.
 
 14. **Caballería e interacción simultánea**: la intermedia se comprueba sobre
     el tablero posterior al movimiento español, pero no se convierte en una parada
@@ -231,7 +247,36 @@ anotadas por carta en ese catálogo.
 4. Después: UI web (mapa SVG clicable, escritura de órdenes ocultas, revelación
    simultánea), modos hot-seat / online.
 
-## 6. Compatibilidad y pruebas focalizadas
+## 6. Alcance web local hot-seat
+
+La interfaz local mantiene mano y borradores en `privateModel(bando)` y solo
+publica tablero, fases, órdenes ya reveladas, decisiones pendientes (actor e
+`orderId`) y eventos públicos. El relevo cambia de bando sin mostrar la mano
+rival ni cartas no jugadas. Tras revelar órdenes existe una ventana de
+Movimiento: cada bando puede jugar sus cartas, resolver la decisión que le
+corresponda y confirmar; el Movimiento no se ejecuta hasta ambas confirmaciones.
+Tras abrir Resolución existe la misma ventana para Daoiz, Tropas de élite,
+José Blas Molina y Fuego Cerrado; las bajas solo se aplican después de ambas
+confirmaciones y de la sincronización física.
+
+Matriz carta → control web:
+
+| Carta/efecto | Control y objetivo |
+|---|---|
+| José Blas Molina y Soriano | zona con españoles (máximo 2), en Movimiento o Resolución |
+| Presos de la Cárcel Real | zona 15/16 + orden española identificada |
+| Las "Manolas" / cancelaciones | orden revelada por `orderId` + zona española cuando procede |
+| Un tiesto / Desorden | decisión pendiente con selector solo para Francia/España respectivamente |
+| Mariscal Murat / Caballería | órdenes condicionadas en borrador; carta y `orderId` después de revelar |
+| Órdenes de Napoleón | zona explícita, incluso vacía |
+| Capitán Luis Daoiz / Tropas de élite / Fuego Cerrado | zona contestada (Daoiz además 2, 3 o 4) durante Resolución |
+| Teniente Jacinto Ruiz | acción atómica con El Alcalde de Móstoles o con Fusilamientos revelada |
+
+Los controles construyen objetivos explícitos y delegan validación al motor;
+un fallo no consume carta, confirmación ni borrador. El botón de flujo normal sin
+cartas conserva el camino Preparación → Órdenes → Movimiento → Resolución.
+
+## 7. Compatibilidad y pruebas focalizadas
 
 Las cancelaciones eliminan la orden antes de cualquier simulación, no revierten
 movimientos ya ejecutados y no cambian asignaciones ajenas. Las asignaciones

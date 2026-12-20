@@ -8,15 +8,15 @@
 
 ## Tandas aprobadas e implementadas
 
-- Daoiz y Tropas de élite: bonus de Resolución con objetivo y limpieza al cerrar la fase.
-- Artillería y Presos: bloqueo dinámico/inmunidad y exención selectiva, incluida la protección del flujo de Movimiento y Resolución.
-- Velarde y Soldados: reclutamiento español exacto, con reservas y límites vigentes.
+- Capitán Luis Daoiz y Tropas de élite: bonus de Resolución con objetivo y limpieza al cerrar la fase.
+- Artillería y Presos de la Cárcel Real: bloqueo dinámico/inmunidad y exención selectiva, incluida la protección del flujo de Movimiento y Resolución.
+- Capitán Pedro Velarde y Los soldados se escapan de los cuarteles: reclutamiento español exacto, con reservas y límites vigentes.
 - Órdenes de Napoleón: reclutamiento francés exacto durante Movimiento, sin alterar órdenes ni reservas de puertas.
-- Cancelaciones y compatibilidad legacy: Heroínas, Órdenes interceptadas, Desorden y Paz…; `orderId` estable, decisiones pendientes obligatorias y restauración conservadora de partidas antiguas.
-- Manolas: cancelación de una entrada francesa externa a la zona 20.
-- Tiesto mortal: elección francesa obligatoria, conservación de una unidad en el origen y estado serializable.
-- Ruiz, Alcalde y Fusilamientos: combinación atómica, revelación automática de Fusilamientos y victoria inmediata al umbral.
-- Murat: hasta cinco agrupaciones francesas por origen, con órdenes condicionadas y poda atómica si no se juega.
+- Cancelaciones y compatibilidad legacy: Las Heroínas del 2 de Mayo, Órdenes interceptadas, Desorden y Paz, paz... que todo esta compuesto; `orderId` estable, decisiones pendientes obligatorias y restauración conservadora de partidas antiguas.
+- Las "Manolas" de la Puerta de Toledo: cancelación de una entrada francesa externa a la zona 20.
+- Un tiesto mata al hijo del General Legrand: elección francesa obligatoria, conservación de una unidad en el origen y estado serializable.
+- Teniente Jacinto Ruiz, El Alcalde de Móstoles y Fusilamientos: combinación atómica, revelación automática de Fusilamientos y victoria inmediata al umbral.
+- Mariscal Murat: hasta cinco agrupaciones francesas por origen, con órdenes condicionadas y poda atómica si no se juega.
 - Caballería: ruta explícita origen→intermedia→destino, una orden/grupo de hasta 3 unidades, validación dinámica y restauración.
 - Fuego cerrado: segunda Resolución solo de la zona elegida, sin repetir Movimiento ni consumos duplicados.
 
@@ -31,22 +31,22 @@ El flujo protege las operaciones de Movimiento/Resolución: las elecciones pendi
 
 ## Deuda y pendientes confirmados
 
-1. ~~Prioridad documental~~ Corregido: `CARD-CATALOG.md` ya refleja que el motor aplica la protección de Molina también durante la Resolución del turno siguiente (T+1) y la retira después de esa Resolución.
-2. Completion de cartas `partial` (autorizado e implementado):
-   - **Molina:** jugable ahora en Movimiento y/o Resolución; verifica el límite impreso de 2 unidades (un objetivo inválido no consume la carta). Jugada en Movimiento protege la Resolución de T y la de T+1; jugada en Resolución protege solo esa Resolución y expira al aplicarla. Sigue `partial` solo por la interpretación de «elude la Resolución» pendiente de confirmación (el motor evita las bajas españolas en vez de omitir la zona).
-   - **Colaboración:** ahora `implemented`. Descarta al azar con el RNG con semilla de la partida por defecto; `discardCardId` se conserva como override explícito de compatibilidad y se valida antes de consumir la carta.
-   - **Turba:** ahora `implemented`. Sin diferencia funcional con el impreso (ES «Revela» / EN «Play»): juego inmediato en Preparación y división en el Movimiento de ese mismo turno.
-3. `CARD-CATALOG.md` conserva la deuda documental restante de sus estados/comparaciones; no se corrige en esta tarea.
+1. ~~Prioridad documental~~ Corregido: el catálogo refleja que Molina protege solo la Resolución de T y conserva el permiso de salida completa para el Movimiento de T+1, también si se juega en Resolución de T; un grupo que permanezca puede sufrir bajas en T+1.
+2. Revisión de las cinco cartas confirmadas:
+   - **Molina:** protege de bajas en la Resolución de T y conserva la salida completa de zona contestada para el Movimiento de T+1, sin omitir la zona.
+   - **Presos, Artillería y La turba se dispersa:** efectos acordados implementados y reflejados en el catálogo.
+   - **Colaboración:** descarte siempre aleatorio con RNG sembrado, incluida la mano vacía; `discardCardId` legado se ignora para impedir selección forzada.
+3. El catálogo queda en 22 `implemented`, 0 `partial` y 0 `pending`. Los pendientes de reglamento y las mejoras ya existentes se mantienen diferenciados; no se automatizan cartas nuevas ni se reescribe el historial de pruebas.
 
 ## Próximos opcionales (no comprometidos)
 
 - Recorrido interactivo en navegador de la implementación web.
 - Verificación adicional del reglamento físico y de hipótesis aún señaladas en `DEVELOPMENT.md`.
-- ~~Completar diferencias funcionales de cartas `partial`~~ Hecho con autorización explícita (ver deuda 2); solo queda la interpretación de «elude» de Molina pendiente de confirmación.
+- Revisar, si aparece una fuente más precisa, cualquier detalle restante de Colaboración/Turba y la interpretación de «elude» de Molina. No se amplía a verificaciones opcionales de `DEVELOPMENT.md`.
 
 ## Evidencia de corrección
 
-- `npm test`: 166 pruebas (158 anteriores + 8 nuevas de Molina y Colaboración).
+- `npm test`: 172 pruebas, 172 pasadas (incluye regresiones de Molina, Turba, cartas inmediatas y flujo web de Preparación).
 - Regresión de instrucciones: una prueba con 13 instrucciones.
 - Revisión de la corrección: aprobada.
 - Recorrido interactivo en navegador: pendiente.

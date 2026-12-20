@@ -167,7 +167,7 @@ describe('Validación de órdenes (fase de Órdenes)', () => {
     assert.throws(() => g.addOrder(SIDE.SPANISH, order(4, 5, 1))); // nº de cubos sin Turba
   });
 
-  test('con La Turba se Dispersa el español puede dividir indicando cubos [CONFIRMADO]', () => {
+  test('con La turba se dispersa el español puede dividir indicando cubos [CONFIRMADO]', () => {
     const g = newGame();
     g.state.board[4].spanish = 3;
     g.state.hands.french = ['turba'];
@@ -178,6 +178,29 @@ describe('Validación de órdenes (fase de Órdenes)', () => {
     assert.equal(g.state.orders.spanish.length, 2);
   });
 
+  test('La Turba acepta una salida parcial y cuenta el remanente como segundo grupo', () => {
+    const g = newGame();
+    g.state.board[4].spanish = 3;
+    g.state.hands.french = ['turba'];
+    g.playCard(SIDE.FRENCH, 'turba');
+    g.startOrders();
+    g.writeOrders(SIDE.SPANISH, [order(4, 5, 1)]);
+    g.startMovement();
+    g.executeMovement();
+    assert.equal(g.state.board[4].spanish, 2);
+    assert.equal(g.state.board[5].spanish, 1);
+  });
+
+  test('La Turba rechaza dos salidas si dejan remanente: serían tres grupos', () => {
+    const g = newGame();
+    g.state.board[4].spanish = 4;
+    g.state.hands.french = ['turba'];
+    g.playCard(SIDE.FRENCH, 'turba');
+    g.startOrders();
+    g.writeOrders(SIDE.SPANISH, [order(4, 5, 1), order(4, 8, 1)]);
+    assert.throws(() => g.startMovement(), /remanente.*segundo grupo/);
+  });
+
   test('La Turba: la división no puede superar el grupo', () => {
     const g = newGame();
     g.state.board[4].spanish = 3;
@@ -186,6 +209,19 @@ describe('Validación de órdenes (fase de Órdenes)', () => {
     g.startOrders();
     g.addOrder(SIDE.SPANISH, order(4, 5, 2));
     assert.throws(() => g.addOrder(SIDE.SPANISH, order(4, 8, 2))); // 2+2 > 3
+  });
+
+  test('La Turba permite una sola división y exactamente dos salidas', () => {
+    const g = newGame();
+    g.state.board[4].spanish = 3;
+    g.state.board[8].spanish = 1;
+    g.state.hands.french = ['turba'];
+    g.playCard(SIDE.FRENCH, 'turba');
+    g.startOrders();
+    g.addOrder(SIDE.SPANISH, order(4, 5, 1));
+    g.addOrder(SIDE.SPANISH, order(4, 8, 2));
+    assert.throws(() => g.addOrder(SIDE.SPANISH, order(4, 3, 1)));
+    assert.throws(() => g.addOrder(SIDE.SPANISH, order(8, 9, 1)));
   });
 
   test('Francia: límite de 2 órdenes [CONFIRMADO]', () => {
@@ -259,7 +295,7 @@ describe('Movimiento: salir de zonas contestadas', () => {
     assert.equal(g.state.board[5].spanish, 0);
   });
 
-  test('José Blas Molina permite salir completo de zona contestada [DERIVADO ej. turnos 1-2]', () => {
+  test('José Blas Molina y Soriano permite salir completo de zona contestada [DERIVADO ej. turnos 1-2]', () => {
     const g = newGame();
     g.state.board[4] = { french: 1, spanish: 1 };
     g.startOrders();
@@ -271,7 +307,7 @@ describe('Movimiento: salir de zonas contestadas', () => {
     assert.equal(g.state.board[5].spanish, 1);
   });
 
-  test('con 4 cubos en zona contestada, el español puede mover 2 y dejar 2', () => {
+  test('con 4 cubos en zona contestada, Turba no permite abandonar los 4 cubos', () => {
     const g = newGame();
     g.state.board[4] = { french: 3, spanish: 4 };
     g.startOrders();
@@ -279,17 +315,19 @@ describe('Movimiento: salir de zonas contestadas', () => {
     g.startMovement();
     g.executeMovement();
     assert.equal(g.state.board[4].spanish, 4); // cancelado
-    // Con La Turba podría salir solo la mitad:
+    // Turba no elimina la obligación de conservar la mitad en la zona en liza.
     const g2 = newGame();
     g2.state.board[4] = { french: 3, spanish: 4 };
+    g2.state.board[8].spanish = 0;
     g2.state.hands.french = ['turba'];
     g2.playCard(SIDE.FRENCH, 'turba');
     g2.startOrders();
-    g2.writeOrders(SIDE.SPANISH, [order(4, 5, 2)]);
+    g2.writeOrders(SIDE.SPANISH, [order(4, 5, 2), order(4, 8, 2)]);
     g2.startMovement();
     g2.executeMovement();
-    assert.equal(g2.state.board[4].spanish, 2);
-    assert.equal(g2.state.board[5].spanish, 2);
+    assert.equal(g2.state.board[4].spanish, 4);
+    assert.equal(g2.state.board[5].spanish, 0);
+    assert.equal(g2.state.board[8].spanish, 0);
   });
 
   test('un grupo francés NUNCA sale de zona contestada (bloqueado tras mover el español) [CONFIRMADO]', () => {
@@ -400,7 +438,7 @@ describe('Movimiento: Artillería bloquea 15/16 [DERIVADO ej. turnos 3 y 6]', ()
     assert.ok(g.getLog().some((l) => l.msg.includes('Artillería bloquea esa ruta')));
   });
 
-  test('Los Presos de la Cárcel de la Corte desbloquea la entrada [DERIVADO ej. turno 6]', () => {
+  test('Presos de la Cárcel Real desbloquea la entrada [DERIVADO ej. turno 6]', () => {
     const g = newGame();
     g.state.board[15] = { french: 1, spanish: 0 };
     g.state.board[16] = { french: 1, spanish: 0 };
@@ -596,7 +634,7 @@ describe('Resolución [CONFIRMADO]', () => {
     assert.equal(g.state.board[10].french, 1);
   });
 
-  test('Molina jugada en Resolución protege solo esa Resolución y expira al aplicarla', () => {
+  test('José Blas Molina y Soriano, jugada en Resolución, protege T y conserva la salida de Movimiento de T+1', () => {
     const g = inResolution();
     g.startResolution(); // la fase queda en RESOLUTION; las cartas se juegan aquí
     g.state.board[10] = { french: 2, spanish: 1 };
@@ -606,11 +644,13 @@ describe('Resolución [CONFIRMADO]', () => {
     g.resolve();
     assert.equal(g.state.board[10].spanish, 1); // protegida: sin bajas
     assert.equal(g.state.board[10].french, 2);
-    assert.equal(g.state.effects.joseBlas, null); // expirada tras esa Resolución
-    assert.ok(!g.state.inPlay.spanish.includes('jose_blas_molina'));
+    assert.deepEqual(g.state.effects.joseBlas, {
+      area: 10, expiresAfterTurn: 1, leaveUntilTurn: 2,
+    });
+    assert.ok(g.state.inPlay.spanish.includes('jose_blas_molina'));
   });
 
-  test('Molina jugada en Resolución no protege la Resolución siguiente', () => {
+  test('José Blas Molina y Soriano, jugada en Resolución, no protege la Resolución siguiente', () => {
     const g = inResolution();
     g.startResolution();
     g.state.board[10] = { french: 2, spanish: 1 };
@@ -626,7 +666,23 @@ describe('Resolución [CONFIRMADO]', () => {
     assert.equal(g.state.board[10].spanish, 0);
   });
 
-  test('Molina no se juega cuando la Resolución del turno ya se aplicó', () => {
+  test('José Blas Molina y Soriano, jugada en Resolución, permite salir completamente en Movimiento de T+1', () => {
+    const g = inResolution();
+    g.startResolution();
+    g.state.board[10] = { french: 2, spanish: 1 };
+    g.state.board[17] = { french: 0, spanish: 0 };
+    g.state.hands.spanish = ['jose_blas_molina'];
+    g.playCard(SIDE.SPANISH, 'jose_blas_molina', { area: 10 });
+    g.resolve();
+    g.startOrders();
+    g.writeOrders(SIDE.SPANISH, [order(10, 17)]);
+    g.startMovement();
+    g.executeMovement();
+    assert.equal(g.state.board[10].spanish, 0);
+    assert.equal(g.state.board[17].spanish, 1);
+  });
+
+  test('José Blas Molina y Soriano no se juega cuando la Resolución del turno ya se aplicó', () => {
     const g = inResolution();
     g.state.board[10] = { french: 2, spanish: 1 };
     g.resolve({ deferAdvance: true });
@@ -670,7 +726,26 @@ describe('Preparación: robadura y denial [CONFIRMADO]', () => {
     assert.ok(g.canDenyDraw(SIDE.FRENCH));
     g.denyDraw(SIDE.FRENCH);
     assert.throws(() => g.draw(SIDE.SPANISH)); // a España se le denegó
-    assert.doesNotThrow(() => g.draw(SIDE.FRENCH)); // Francia sí puede robar
+    assert.throws(() => g.draw(SIDE.FRENCH), /denegado|denegado|denegación|denegado|ha denegado/); // Francia eligió denegar, no robar
+    assert.equal(g.state.preparationDrawn.french, false);
+    assert.equal(g.state.denial.spanish, true);
+  });
+
+  test('robar y denegar son elecciones excluyentes y los intentos fallidos no mutan', () => {
+    const g = newGame();
+    g.state.hands.spanish = ['daoiz', 'velarde', 'manolas'];
+    g.state.decks.french = ['murat'];
+    g.draw(SIDE.FRENCH);
+    const afterDraw = JSON.stringify(g.state);
+    assert.throws(() => g.denyDraw(SIDE.FRENCH), /ya ha elegido robar/);
+    assert.equal(JSON.stringify(g.state), afterDraw);
+
+    const h = newGame();
+    h.state.hands.spanish = ['daoiz', 'velarde', 'manolas'];
+    h.denyDraw(SIDE.FRENCH);
+    const afterDeny = JSON.stringify(h.state);
+    assert.throws(() => h.draw(SIDE.FRENCH), /ha denegado/);
+    assert.equal(JSON.stringify(h.state), afterDeny);
   });
 
   test('con menos de 3 cartas de diferencia no se puede negar', () => {
@@ -678,6 +753,29 @@ describe('Preparación: robadura y denial [CONFIRMADO]', () => {
     g.state.hands.spanish = ['daoiz', 'velarde']; // diferencia 2
     assert.ok(!g.canDenyDraw(SIDE.FRENCH));
     assert.throws(() => g.denyDraw(SIDE.FRENCH));
+  });
+
+  test('cada jugador solo puede robar una vez por Preparación y ambos vuelven a poder en el turno siguiente', () => {
+    const g = newGame();
+    g.state.decks.french = ['murat'];
+    g.state.decks.spanish = ['manolas'];
+    g.draw(SIDE.FRENCH);
+    g.draw(SIDE.SPANISH);
+    assert.throws(() => g.draw(SIDE.FRENCH), /ya ha robado/);
+    assert.throws(() => g.draw(SIDE.SPANISH), /ya ha robado/);
+
+    g.startOrders();
+    g.startMovement();
+    g.executeMovement();
+    g.startResolution();
+    g.resolve();
+    assert.equal(g.state.turn, 2);
+    assert.deepEqual(g.state.preparationDrawn, { french: false, spanish: false });
+    assert.deepEqual(g.state.denial, { french: false, spanish: false });
+    g.state.decks.french = ['murat'];
+    g.state.decks.spanish = ['manolas'];
+    assert.doesNotThrow(() => g.draw(SIDE.FRENCH));
+    assert.doesNotThrow(() => g.draw(SIDE.SPANISH));
   });
 
   test('robar pasa la carta de la parte final del mazo', () => {
@@ -690,7 +788,7 @@ describe('Preparación: robadura y denial [CONFIRMADO]', () => {
 });
 
 describe('Cartas españolas de reclutamiento', () => {
-  test('Velarde coloca exactamente 1 solo en 2/3/4 ocupada y consume carta + reserva roja', () => {
+  test('Capitán Pedro Velarde coloca exactamente 1 solo en 2/3/4 ocupada y consume carta + reserva roja', () => {
     const g = newGame();
     g.state.hands.spanish = ['velarde'];
     const before = g.state.reserves.red;
@@ -702,7 +800,7 @@ describe('Cartas españolas de reclutamiento', () => {
     for (const area of [2, 3]) assert.equal(g.state.board[area].spanish, 0);
   });
 
-  test('Velarde exige fase, zona y ocupación; no consume carta si el objetivo es inválido', () => {
+  test('Capitán Pedro Velarde exige fase, zona y ocupación; no consume carta si el objetivo es inválido', () => {
     const g = newGame();
     g.state.hands.spanish = ['velarde'];
     const snapshot = g.toJSON();
@@ -715,7 +813,7 @@ describe('Cartas españolas de reclutamiento', () => {
     assert.deepEqual(g.state.hands.spanish, ['velarde']);
   });
 
-  test('Soldados coloca exactamente 1 en una zona elegida incluso si está vacía', () => {
+  test('Los soldados se escapan de los cuarteles coloca exactamente 1 en una zona elegida incluso si está vacía', () => {
     const g = newGame();
     g.state.hands.spanish = ['soldados_cuarteles'];
     g.playCard(SIDE.SPANISH, 'soldados_cuarteles', { area: 21 });
@@ -724,7 +822,7 @@ describe('Cartas españolas de reclutamiento', () => {
     assert.deepEqual(g.state.discards.spanish, ['soldados_cuarteles']);
   });
 
-  test('Soldados requiere destino explícito, Preparación y turno 6 como último turno', () => {
+  test('Los soldados se escapan de los cuarteles requiere destino explícito, Preparación y turno 6 como último turno', () => {
     const g = newGame();
     g.state.hands.spanish = ['soldados_cuarteles'];
     assert.throws(() => g.playCard(SIDE.SPANISH, 'soldados_cuarteles'));
@@ -847,20 +945,62 @@ describe('Cartas: Colaboración con los franceses [CONFIRMADO ej. turno 2]', () 
     assert.equal(g2.state.discards.spanish[0], descartada);
   });
 
-  test('un descarte explícito inválido no consume la carta', () => {
+  test('guardar/cargar conserva el RNG ya avanzado para Colaboración', () => {
+    const uninterrupted = newGame();
+    const interrupted = newGame();
+    uninterrupted.rng();
+    interrupted.rng(); // regresión explícita: la posición ya no es la semilla inicial
+    for (const game of [uninterrupted, interrupted]) {
+      game.state.hands.french = ['colaboracion'];
+      game.state.hands.spanish = ['manolas', 'daoiz', 'velarde'];
+    }
+    const restored = Game.fromJSON(interrupted.toJSON());
+    uninterrupted.playCard(SIDE.FRENCH, 'colaboracion');
+    restored.playCard(SIDE.FRENCH, 'colaboracion');
+    assert.deepEqual(restored.state.discards.spanish, uninterrupted.state.discards.spanish);
+    assert.equal(restored.toJSON().rngState, uninterrupted.toJSON().rngState);
+
+    const legacy = interrupted.toJSON();
+    delete legacy.rngState;
+    assert.doesNotThrow(() => Game.fromJSON(legacy));
+  });
+
+  test('discardCardId no puede forzar la carta elegida', () => {
     const g = newGame();
     g.state.hands.french = ['colaboracion'];
     g.state.hands.spanish = ['manolas'];
-    assert.throws(() => g.playCard(SIDE.FRENCH, 'colaboracion', { discardCardId: 'daoiz' }));
-    assert.deepEqual(g.state.hands.french, ['colaboracion']);
-    assert.deepEqual(g.state.hands.spanish, ['manolas']);
+    g.playCard(SIDE.FRENCH, 'colaboracion', { discardCardId: 'daoiz' });
+    assert.deepEqual(g.state.hands.french, []);
+    assert.deepEqual(g.state.hands.spanish, []);
+    assert.deepEqual(g.state.discards.spanish, ['manolas']);
   });
 
-  test('las cartas "jugar inmediatamente" solo se juegan en Preparación', () => {
+  test('Colaboración anuncia la falta de cartas sin mutación extra', () => {
     const g = newGame();
     g.state.hands.french = ['colaboracion'];
+    g.state.hands.spanish = [];
+    g.playCard(SIDE.FRENCH, 'colaboracion');
+    assert.deepEqual(g.state.hands.french, []);
+    assert.ok(g.getPublicLog().some((entry) => /mano española está vacía/.test(entry.msg)));
+  });
+
+  test('Colaboración debe jugarse antes de salir de Preparación', () => {
+    const g = newGame();
+    g.state.hands.french = ['colaboracion'];
+    assert.throws(() => g.startOrders());
+    g.playCard(SIDE.FRENCH, 'colaboracion');
     g.startOrders();
-    assert.throws(() => g.playCard(SIDE.FRENCH, 'colaboracion'));
+    assert.equal(g.state.phase, PHASE.ORDERS);
+  });
+
+  test('una carta inmediata bloquea robo y decisiones posteriores hasta jugarla', () => {
+    const g = newGame();
+    g.state.decks.french = ['murat', 'turba'];
+    assert.equal(g.draw(SIDE.FRENCH), 'turba');
+    assert.throws(() => g.draw(SIDE.SPANISH), /inmediatamente/);
+    assert.throws(() => g.denyDraw(SIDE.SPANISH), /inmediatamente/);
+    g.playCard(SIDE.FRENCH, 'turba');
+    assert.doesNotThrow(() => g.draw(SIDE.SPANISH));
   });
 
   test('cartas con límite de turno (soldados: hasta el turno 6) [DERIVADO ej. turno 7]', () => {
@@ -871,7 +1011,7 @@ describe('Cartas: Colaboración con los franceses [CONFIRMADO ej. turno 2]', () 
   });
 });
 
-describe('Carta: José Blas Molina — límite impreso de 2 unidades y juego en Resolución', () => {
+describe('Carta: José Blas Molina y Soriano — límite impreso de 2 unidades y juego en Resolución', () => {
   test('rechaza agrupaciones de más de 2 unidades sin consumirla', () => {
     const g = newGame();
     g.state.board[4] = { french: 0, spanish: 3 };
@@ -890,10 +1030,12 @@ describe('Carta: José Blas Molina — límite impreso de 2 unidades y juego en 
     g.startMovement();
     g.state.hands.spanish = ['jose_blas_molina'];
     g.playCard(SIDE.SPANISH, 'jose_blas_molina', { area: 4 });
-    assert.deepEqual(g.state.effects.joseBlas, { area: 4, expiresAfterTurn: 2 });
+    assert.deepEqual(g.state.effects.joseBlas, {
+      area: 4, expiresAfterTurn: 1, leaveUntilTurn: 2,
+    });
   });
 
-  test('jugada en Movimiento protege también la Resolución de T+1', () => {
+  test('jugada en Movimiento protege solo la Resolución de T y permite salir en el Movimiento de T+1', () => {
     const g = newGame();
     g.state.board[10] = { french: 2, spanish: 1 };
     g.startOrders();
@@ -905,13 +1047,15 @@ describe('Carta: José Blas Molina — límite impreso de 2 unidades y juego en 
     assert.equal(g.state.board[10].spanish, 1);
     assert.equal(g.state.board[10].french, 2);
     assert.ok(g.state.effects.joseBlas); // sigue activa para T+1
-    // Turno 2 sin órdenes: la segunda Resolución también queda protegida.
+    // Turno 2: la carta permite salir completamente durante Movimiento,
+    // pero no protege la Resolución de este turno.
     g.startOrders();
+    g.writeOrders(SIDE.SPANISH, [order(10, 17)]);
     g.startMovement();
     g.executeMovement();
+    assert.equal(g.state.board[10].spanish, 0);
     g.resolve();
-    assert.equal(g.state.board[10].spanish, 1);
-    assert.equal(g.state.effects.joseBlas, null); // expira tras la Resolución de T+1
+    assert.equal(g.state.effects.joseBlas, null); // expira tras el Movimiento siguiente
     assert.ok(!g.state.inPlay.spanish.includes('jose_blas_molina'));
   });
 });
@@ -968,6 +1112,15 @@ describe('Victoria al final del turno 10 [CONFIRMADO]', () => {
     assert.equal(g.state.victoryThreshold, 4);
   });
 
+  test('Ruiz no puede activarse mientras quede una carta inmediata pendiente', () => {
+    const g = newGame();
+    g.state.hands.spanish = ['jacinto_ruiz', 'alcalde_mostoles'];
+    g.state.hands.french = ['turba'];
+    const before = g.toJSON();
+    assert.throws(() => g.activateSpanishVictory(['jacinto_ruiz', 'alcalde_mostoles']), /inmediatamente/);
+    assert.deepEqual(g.toJSON(), before);
+  });
+
   test('Ruiz solo no funciona, Alcalde no se consume solo y Fusilamientos se revela al robar', () => {
     const g = newGame();
     g.state.hands.spanish = ['jacinto_ruiz', 'alcalde_mostoles'];
@@ -1011,6 +1164,19 @@ describe('Victoria al final del turno 10 [CONFIRMADO]', () => {
 });
 
 describe('Serialización', () => {
+  test('rollback no deja eventos ni consume la posición RNG', () => {
+    const g = newGame();
+    g.startOrders();
+    g.writeOrders(SIDE.FRENCH, [order(1, 2)]);
+    g.startMovement();
+    g.rng();
+    const beforeLog = g.state.log.length;
+    const beforeRng = g.rng.getState();
+    assert.throws(() => g.executeMovement(), /asignación/);
+    assert.equal(g.state.log.length, beforeLog);
+    assert.equal(g.rng.getState(), beforeRng);
+  });
+
   test('toJSON/fromJSON preserva el estado', () => {
     const g = newGame();
     g.startOrders();

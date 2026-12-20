@@ -95,7 +95,7 @@ Cada jugador escribe **en secreto** las órdenes de movimiento en un papel.
 
 **Reglas de movimiento:**
 - Los grupos se mueven a **cualquier área adyacente** del mapa. Ejemplo del rulebook: desde el área 4 se puede ir a **3, 2, 8 y 5** (esta es la única lista de adyacencia completa que da el reglamento).
-- **Los grupos españoles NO pueden dividirse** ni moverse a dos destinos distintos (excepción única: carta *La Turba se Dispersa*).
+- **Los grupos españoles NO pueden dividirse** ni moverse a dos destinos distintos (excepción única: carta *La turba se dispersa*).
 - **Los grupos franceses SÍ pueden dividirse** y moverse a varias áreas desde el mismo origen.
 - **Todas las órdenes escritas deben cumplirse.** Si un error impide ejecutarlas, **se cancela todo el paquete de órdenes**.
 - **El jugador español** puede planificar y ejecutar movimientos de **todos** sus grupos.
@@ -104,7 +104,7 @@ Cada jugador escribe **en secreto** las órdenes de movimiento en un papel.
 - Cada orden de movimiento cuenta como "mover un grupo" (p. ej. `5-7` y `5-9` = las 2 órdenes francesas del turno).
 - Mover fuerzas francesas de fuera de Madrid a su área de entrada **cuenta como orden de movimiento**.
 - Solo se escribe origen y destino, **no el número de cubos** (el español mueve normalmente todo el grupo; el francés decide el número de cubos al ejecutar).
-- Excepción de escritura: con *La Turba se Dispersa* el español **debe** indicar el número de cubos de cada parte de la división. Ej.: `2 cubos 5-4, 1 cubo 5-9`.
+- Excepción de escritura: con *La turba se dispersa* el español **debe** indicar el número de cubos de cada parte de la división. Ej.: `2 cubos 5-4, 1 cubo 5-9`.
 
 ## 8. Fase 3 — Movimiento `[CONFIRMADO]`
 
@@ -161,16 +161,16 @@ fase, zona, bando, reserva y timing ocurre antes de retirar la carta o mutar el 
 | Carta | Efecto conocido |
 |---|---|
 | **José Blas Molina y Soriano** | `[DERIVADO de ej. turnos 1-2]` Carta inicial obligatoria del turno 1. Protege al grupo español objetivo: (a) **no sufre bajas** en la Resolución y (b) permite **salir completamente de un área contestada** (sin dejar la mitad). Su efecto **se extiende a la fase de Movimiento del turno siguiente**; se deja visible como recordatorio. `[FALTA: duración exacta y si afecta a todo el grupo o a un cubo]` |
-| **Capitán Luis Daoíz** | `[FALTA]` En el ejemplo (turno 7) se juega y aun así se elimina un cubo español en área 3 → probablemente da fuerza extra o evita UNA baja, pero no basta. Históricamente: capitán de artillería, muerto en Monteleón. |
-| **Pedro Velarde** | `[IMPLEMENTADO autorizado]` En Preparación, elige 2, 3 o 4 con al menos una unidad española; coloca exactamente 1 unidad española y consume 1 reserva roja. |
+| **Capitán Luis Daoiz** | `[FALTA]` En el ejemplo (turno 7) se juega y aun así se elimina un cubo español en área 3 → probablemente da fuerza extra o evita UNA baja, pero no basta. Históricamente: capitán de artillería, muerto en Monteleón. |
+| **Capitán Pedro Velarde** | `[IMPLEMENTADO autorizado]` En Preparación, elige 2, 3 o 4 con al menos una unidad española; coloca exactamente 1 unidad española y consume 1 reserva roja. |
 | **Teniente Jacinto Ruiz** | `[IMPLEMENTADO autorizado]` No habilita nada solo: se activa con **El Alcalde de Móstoles** en mano, o solo si **Fusilamientos** ya está revelada. La activación gana con **3 bajas francesas** del contador del motor, inmediatamente si ya se alcanzaron o al contabilizarse la tercera. |
 | **El Alcalde de Móstoles** | `[IMPLEMENTADO autorizado]` Solo se consume en la combinación atómica con Jacinto Ruiz; no gana ni se juega de forma independiente. Andrés Torrejón, alcalde de Móstoles (82 años), declaró la guerra a Francia. |
-| **Los Presos de la Cárcel de la Corte** | `[DERIVADO del ej. turno 6]` Permite mover fuerzas españolas a las áreas **15/16 incluso con *Artillería* francesa en juego** (bloqueo español). Históricamente: 56 presos solicitaron salir para pelear; capturaron un cañón en Plaza Mayor. |
-| **Los soldados se escapan de sus cuarteles** | `[IMPLEMENTADO autorizado]` Carta de reclutamiento en Preparación: hasta el turno 6 inclusive, elige cualquier zona (también vacía), coloca exactamente 1 unidad española y consume 1 reserva roja. |
+| **Presos de la Cárcel Real** | `[DERIVADO del ej. turno 6]` Permite mover fuerzas españolas a las áreas **15/16 incluso con *Artillería* francesa en juego** (bloqueo español). Históricamente: 56 presos solicitaron salir para pelear; capturaron un cañón en Plaza Mayor. |
+| **Los soldados se escapan de los cuarteles** | `[IMPLEMENTADO autorizado]` Carta de reclutamiento en Preparación: hasta el turno 6 inclusive, elige cualquier zona (también vacía), coloca exactamente 1 unidad española y consume 1 reserva roja. |
 | **Las "Manolas" de la Puerta de Toledo** | `[IMPLEMENTADO]` En Movimiento, una unidad/agrupación española cancela una entrada francesa desde fuera de Madrid a la zona 20. Se selecciona por `orderId` estable y una zona española explícita; no se impone que esa unidad esté en 20 porque el texto no lo precisa. |
 | **Un tiesto mata al hijo del General Legrand** | `[IMPLEMENTADO]` En Movimiento, España juega tras revelar y antes de ejecutar; Francia elige inequívocamente mediante `orderId` una agrupación francesa del tablero (no entrada externa) con movimiento elegible. Debe quedar exactamente 1 unidad en el origen: la suma de asignaciones del origen es grupo−1 y cada orden conserva su mínimo de 1. La elección pendiente bloquea ejecutar/resolver, se serializa y no produce bajas ni consume reservas. |
 | **Órdenes interceptadas** | `[FALTA]` Históricamente: muchos correos franceses fueron muertos y la caballería no llegó hasta mediodía. Probablemente contrarresta/retrasa cartas francesas de movimiento sorpresa (*Caballería*, *Murat*). |
-| **Las heroínas del Dos de Mayo** | `[FALTA]` Manuela Malasaña, Clara del Rey, Benita Pastrana... Efecto desconocido. |
+| **Las Heroínas del 2 de Mayo** | `[FALTA]` Manuela Malasaña, Clara del Rey, Benita Pastrana... Efecto desconocido. |
 
 ### Cartas francesas (11)
 
@@ -183,10 +183,10 @@ fase, zona, bando, reserva y timing ocurre antes de retirar la carta o mutar el 
 | **Colaboración con los franceses** | `[DERIVADO del ej. turno 2]` Se juega **inmediatamente** al robarla; obliga al jugador español a **descartar cartas de su mano** (en el ejemplo, la única que tenía). Es la única carta que permite descartar mano española. |
 | **Tropas de Elite** | `[IMPLEMENTADO autorizado]` En Resolución, aplica **+1 a la fuerza** de una agrupación francesa elegida. No es una carta de reclutamiento y no consume el cubo azul reservado. Históricamente: batallones de Westfalia, Irlanda, Prusia, Granaderos de la Guardia Imperial. |
 | **Fuego Cerrado** | `[FALTA]` "Fuego a mi orden": las columnas cerradas francesas creaban "muros de plomo". Probablemente bonus de combate (+fuerza o +bajas) al atacar. |
-| **La Turba se Dispersa** | `[CONFIRMADO]` **Trampa para el francés** (carta en su mazo que ayuda al español). Al jugarse, permite al jugador español **dividir un grupo** y moverlo a **dos destinos distintos** ( única excepción a la regla de no dividir), indicando el nº de cubos de cada parte. Solo una vez. |
+| **La turba se dispersa** | `[CONFIRMADO]` **Trampa para el francés** (carta en su mazo que ayuda al español). Al jugarse, permite al jugador español **dividir un grupo** y moverlo a **dos destinos distintos** ( única excepción a la regla de no dividir), indicando el nº de cubos de cada parte. Solo una vez. |
 | **Fusilamientos** | `[IMPLEMENTADO autorizado]` **Segunda trampa** del mazo francés. Se revela automáticamente nada más robar, queda visible permanentemente y habilita Ruiz sin Alcalde. No entra en la mano ni se descarta como carta privada; no consume una robadura extra. |
 | **Desorden** | `[FALTA]` Históricamente: los españoles se movían a veces sin precaución u objetivo claro. Probablemente efecto aleatorio sobre el movimiento español. |
-| **"Paz, paz, que todo está compuesto"** | `[FALTA]` Históricamente: ofrecimiento de capitulación por la tarde; muchos muertos tras "la paz" (cuchillos, tijeras, agujas como pretexto). Probablemente fin anticipado de la partida o bajas españolas. |
+| **Paz, paz... que todo esta compuesto** | `[FALTA]` Históricamente: ofrecimiento de capitulación por la tarde; muchos muertos tras "la paz" (cuchillos, tijeras, agujas como pretexto). Probablemente fin anticipado de la partida o bajas españolas. |
 
 ## 12. Adyacencias y ubicación del tablero físico
 

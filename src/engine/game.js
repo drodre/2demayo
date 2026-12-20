@@ -65,8 +65,9 @@ export class Game {
       discards: { french: [], spanish: [] },
       inPlay: { french: [], spanish: [] }, // cartas persistentes/visibles
       effects: {
-        joseBlas: null,      // { area, expiresAfterTurn } — ej. turnos 1-2
-        turbaActive: false,  // este turno el español puede dividir grupo (La Turba)
+        joseBlas: null,      // { area, expiresAfterTurn, leaveUntilTurn }
+        turbaActive: false,  // este turno el español puede dividir un solo grupo en dos
+        turbaSplitOrigin: null, // origen de la única división permitida por La turba se dispersa
         presosActive: false, // compatibilidad: este turno hay una selección de Presos
         presosSelection: null, // { area, order, orderId, omitResolution }
         cancellationPending: null, // { cardId, actor, eligibleOrderIds } — elección española obligatoria
@@ -83,18 +84,24 @@ export class Game {
       nextOrderId: 1,
       allocations: [], // Francia: [{ order: índice, orderId, cubes: nº }]
       denial: { french: false, spanish: false }, // robadura denegada este turno
+      preparationDrawn: { french: false, spanish: false }, // una robadura normal por jugador y turno
       eliminated: { french: 0, spanish: 0 },   // cubos perdidos por cada bando
       eliminatedBy: { french: 0, spanish: 0 }, // cubos eliminados POR cada bando
       initiative: SIDE.SPANISH, // empate de iniciativa → español [CONFIRMADO]
       victoryThreshold: FRENCH_DEFEAT_THRESHOLD,
       startingCardsDone: false,
       winner: null,
-      log: [],
+      log: [{
+        turn: 1,
+        phase: PHASE.PREPARATION,
+        msg: '--- Turno 1: fase de Preparación ---',
+        public: true,
+      }],
     };
   }
 
-  #log(msg) {
-    this.state.log.push({ turn: this.state.turn, phase: this.state.phase, msg });
+  #log(msg, { public: isPublic = true } = {}) {
+    this.state.log.push({ turn: this.state.turn, phase: this.state.phase, msg, public: isPublic });
   }
 
   #requirePhase(...phases) {
@@ -134,14 +141,14 @@ export class Game {
       st.hands.french.push(frenchCard);
     }
     deck.push(other);
-    this.#log(`Francia conserva ${CARDS[frenchCard].name}; ${CARDS[other].name} vuelve al mazo.`);
+    this.#log(`Francia conserva ${CARDS[frenchCard].name}; ${CARDS[other].name} vuelve al mazo.`, { public: false });
 
     // España: José Blas a mano.
     const sDeck = st.decks.spanish;
     const sIdx = sDeck.indexOf('jose_blas_molina');
     if (sIdx !== -1) sDeck.splice(sIdx, 1);
     st.hands.spanish.push('jose_blas_molina');
-    this.#log('España elige José Blas Molina y Soriano como acción de Preparación del turno 1.');
+    this.#log('España elige José Blas Molina y Soriano como acción de Preparación del turno 1.', { public: false });
 
     st.startingCardsDone = true;
   }
@@ -154,17 +161,28 @@ export class Game {
   draw(side) {
     this.#requirePhase(PHASE.PREPARATION);
     const st = this.state;
+    const pendingImmediate = this.#pendingImmediateCards();
+    if (pendingImmediate.length > 0) {
+      throw new Error('Hay una carta inmediata pendiente; debe jugarse inmediatamente antes de continuar');
+    }
+    if (st.preparationDrawn[side]) {
+      throw new Error(`${sideName(side)} ya ha robado una carta en esta Preparación`);
+    }
     if (st.denial[side]) {
       throw new Error(`${sideName(side)}: su robadura ha sido denegada por el rival`);
     }
+    if (st.denial[otherSide(side)]) {
+      throw new Error(`${sideName(side)} ya ha denegado el robo rival en esta Preparación`);
+    }
+    st.preparationDrawn[side] = true;
     const deck = st.decks[side];
     if (deck.length === 0) {
-      this.#log(`${sideName(side)}: el mazo está vacío, no roba.`);
+      this.#log(`${sideName(side)}: el mazo está vacío, no roba.`, { public: false });
       return null;
     }
     const cardId = deck.pop();
     const card = CARDS[cardId];
-    this.#log(`${sideName(side)} roba una carta.`);
+    this.#log(`${sideName(side)} roba una carta.`, { public: false });
     if (card.revealOnDraw) {
       // Fusilamientos no pasa por una mano: se revela al robar y queda
       // visible de forma permanente, sin consumir una segunda robadura.
@@ -174,7 +192,9 @@ export class Game {
     }
     st.hands[side].push(cardId);
     if (card.playImmediately) {
-      this.#log(`⚠️ ${card.name} debe jugarse INMEDIATAMENTE.`);
+      // La identidad de una carta privada no se anuncia a la mesa hasta que
+      // su juego haga público el efecto.
+      this.#log(`⚠️ Hay una carta que debe jugarse INMEDIATAMENTE.`, { public: false });
     }
     return cardId;
   }
@@ -189,6 +209,10 @@ export class Game {
    */
   activateSpanishVictory(cardIds) {
     const st = this.state;
+    const pendingImmediate = this.#pendingImmediateCards();
+    if (pendingImmediate.length > 0) {
+      throw new Error('Hay una carta inmediata pendiente; debe jugarse inmediatamente antes de activar una victoria');
+    }
     if (st.phase === PHASE.GAME_OVER) throw new Error('La partida ya ha terminado');
     if (!Array.isArray(cardIds) ||
         !cardIds.every((id) => id === 'jacinto_ruiz' || id === 'alcalde_mostoles') ||
@@ -221,6 +245,12 @@ export class Game {
     return true;
   }
 
+  #pendingImmediateCards() {
+    return [SIDE.FRENCH, SIDE.SPANISH]
+      .flatMap((side) => this.state.hands[side]
+        .filter((cardId) => CARDS[cardId]?.playImmediately));
+  }
+
   /** Comprueba la victoria especial sin alterar el contador de bajas ni el turno. */
   #checkSpanishVictory() {
     const st = this.state;
@@ -237,13 +267,28 @@ export class Game {
   /** ¿`side` puede negar la robadura del rival? (rival tiene ≥3 cartas más) [CONFIRMADO] */
   canDenyDraw(side) {
     const st = this.state;
+    if (this.#pendingImmediateCards().length > 0) return false;
+    // La decisión debe llegar antes de que el rival consuma su robadura y
+    // quien deniega no puede haber elegido ya robar este turno.
+    if (st.preparationDrawn[otherSide(side)] || st.preparationDrawn[side]) return false;
+    if (st.denial[otherSide(side)]) return false;
     return st.hands[otherSide(side)].length - st.hands[side].length >= 3;
   }
 
   /** Niega la robadura del rival este turno de Preparación.
-   *  [FALTA] verificar si quien niega también roba (el rulebook es ambiguo). */
+   *  Denegar y robar son elecciones excluyentes para quien decide. */
   denyDraw(side) {
     this.#requirePhase(PHASE.PREPARATION);
+    const pendingImmediate = this.#pendingImmediateCards();
+    if (pendingImmediate.length > 0) {
+      throw new Error('Hay una carta inmediata pendiente; debe jugarse inmediatamente antes de denegar o decidir');
+    }
+    if (this.state.preparationDrawn[otherSide(side)]) {
+      throw new Error('La denegación debe hacerse antes de que el rival robe');
+    }
+    if (this.state.preparationDrawn[side]) {
+      throw new Error(`${sideName(side)} ya ha elegido robar en esta Preparación`);
+    }
     if (!this.canDenyDraw(side)) {
       throw new Error(`${sideName(side)} no tiene 3+ cartas menos que su rival: no puede denegar`);
     }
@@ -262,6 +307,10 @@ export class Game {
     this.#requirePhase(PHASE.PREPARATION, PHASE.ORDERS, PHASE.MOVEMENT, PHASE.RESOLUTION);
     const st = this.state;
     const card = getCard(cardId);
+    const pendingImmediate = this.#pendingImmediateCards();
+    if (pendingImmediate.length > 0 && !pendingImmediate.includes(cardId)) {
+      throw new Error('Hay una carta inmediata pendiente; debe jugarse inmediatamente antes de otra decisión');
+    }
     if (card.side !== side) throw new Error(`${card.name} no es una carta de ${sideName(side)}`);
     if (card.effect === 'spanish_victory_combination') {
       throw new Error(`${card.name}: usa activateSpanishVictory([...]) para jugar la combinación atómicamente`);
@@ -320,12 +369,9 @@ export class Game {
       return { area: target.area };
     }
     if (card.effect === 'spanish_discard') {
-      // Colaboración: el descarte aleatorio no necesita objetivo; `discardCardId`
-      // es un override opcional de compatibilidad y debe existir en la mano.
-      if (target?.discardCardId != null && !st.hands.spanish.includes(target.discardCardId)) {
-        throw new Error(`Colaboración: ${target.discardCardId} no está en la mano española`);
-      }
-      return { discardCardId: target?.discardCardId ?? null };
+      // El texto exige azar: se ignora cualquier discardCardId legado para que
+      // una API/UI no pueda forzar la carta. No se muta nada en la validación.
+      return {};
     }
     if (card.effect === 'double_movement') {
       if (side !== SIDE.FRENCH || st.phase !== PHASE.MOVEMENT || st.movementExecuted) {
@@ -428,7 +474,7 @@ export class Game {
         throw new Error(`${card.name}: selecciona una zona válida explícitamente`);
       }
       if (st.effects.presosSelection?.omitResolution && st.effects.presosSelection.area === area) {
-        throw new Error(`${card.name}: Los Presos omite la Resolución de la zona ${area}`);
+        throw new Error(`${card.name}: Presos de la Cárcel Real omite la Resolución de la zona ${area}`);
       }
       if (st.board[area].french <= 0 || st.board[area].spanish <= 0) {
         throw new Error(`${card.name}: la zona ${area} debe estar en contienda`);
@@ -662,11 +708,11 @@ export class Game {
   #validatePresosTarget(target) {
     const st = this.state;
     if (st.phase !== PHASE.MOVEMENT || st.movementExecuted) {
-      throw new Error('Los Presos debe anunciarse en Movimiento antes de ejecutar las órdenes');
+      throw new Error('Presos de la Cárcel Real debe anunciarse en Movimiento antes de ejecutar las órdenes');
     }
-    if (st.turn > 8) throw new Error('Los Presos solo puede jugarse antes del turno 9');
+    if (st.turn > 8) throw new Error('Presos de la Cárcel Real solo puede jugarse antes del turno 9');
     if (target.area !== 15 && target.area !== 16) {
-      throw new Error('Los Presos requiere elegir exactamente la zona 15 o 16');
+      throw new Error('Presos de la Cárcel Real requiere elegir exactamente la zona 15 o 16');
     }
     const orders = st.orders.spanish;
     let orderIndex = target.order ?? target.orderIndex;
@@ -675,23 +721,33 @@ export class Game {
         .map((o, index) => ({ o, index }))
         .filter(({ o }) => !o.enter && o.from === target.groupArea && o.to === target.area);
       if (matches.length !== 1) {
-        throw new Error('Los Presos requiere una única orden española del grupo y destino elegidos');
+        throw new Error('Presos de la Cárcel Real requiere una única orden española del grupo y destino elegidos');
       }
       orderIndex = matches[0].index;
     }
+    if (typeof target.orderId === 'string') {
+      const byId = orders.findIndex((order) => order.orderId === target.orderId);
+      if (byId === -1) {
+        throw new Error('Presos de la Cárcel Real requiere una orden española existente (orderId)');
+      }
+      if (orderIndex != null && orderIndex !== byId) {
+        throw new Error('Presos de la Cárcel Real: orderId y order no identifican la misma orden');
+      }
+      orderIndex = byId;
+    }
     if (!Number.isInteger(orderIndex) || !orders[orderIndex]) {
-      throw new Error('Los Presos requiere identificar una orden española existente (order o groupArea)');
+      throw new Error('Presos de la Cárcel Real requiere identificar una orden española existente (order o orderId)');
     }
     const selected = orders[orderIndex];
     if (selected.enter || selected.to !== target.area) {
-      throw new Error('Los Presos solo puede eximir una orden española que entre en la zona elegida');
+      throw new Error('Presos de la Cárcel Real solo puede eximir una orden española que entre en la zona elegida');
     }
     // El tamaño se comprueba al ejecutar: una orden anterior puede haber
     // aportado cubos al origen (p. ej. 8→9 antes de 9→15). No se puede
     // convertir esto en una división implícita: la validación de órdenes
-    // sigue exigiendo una sola orden por origen salvo La Turba.
+    // sigue exigiendo una sola orden por origen salvo La turba se dispersa.
     if (target.groupArea != null && target.groupArea !== selected.from) {
-      throw new Error('Los Presos: grupo y orden seleccionados no coinciden');
+      throw new Error('Presos de la Cárcel Real: grupo y orden seleccionados no coinciden');
     }
     // La carta solo permite ejecutar una agrupación de hasta 2 efectivos.
     // Se valida ya al anunciar para no consumir una carta con un origen inválido;
@@ -700,7 +756,7 @@ export class Game {
     const announcedMoving = selected.cubes ?? st.board[selected.from].spanish;
     if (!Number.isInteger(announcedMoving) || announcedMoving < 1 ||
         announcedMoving > st.board[selected.from].spanish || announcedMoving > 2) {
-      throw new Error('Los Presos: la agrupación seleccionada debe tener como máximo 2 efectivos');
+      throw new Error('Presos de la Cárcel Real: la agrupación seleccionada debe tener como máximo 2 efectivos');
     }
     // La carta queda anunciada, pero no activa todavía: solo la ejecución
     // atómica y exitosa de esta orden puede activar su exención/omisión.
@@ -782,7 +838,7 @@ export class Game {
     switch (card.effect) {
       case 'murat':
         st.effects.muratActive = true;
-        this.#log('Mariscal Murat: Francia puede afectar hasta 5 agrupaciones este Movimiento.');
+        this.#log(`${card.name}: Francia puede afectar hasta 5 agrupaciones este Movimiento.`);
         break;
       case 'double_movement':
         st.effects.caballeriaPending = {
@@ -842,11 +898,13 @@ export class Game {
       case 'protect_group': {
         // José Blas Molina y Soriano [DERIVADO, ej. turnos 1-2]. Objetivo ya validado
         // en #validateCardTarget (área con grupo español de hasta 2 unidades).
-        // Impreso: «elude la Fase de Resolución este turno». Jugada en Resolución cubre
-        // solo esa Resolución; jugada en Movimiento cubre también la del turno
-        // siguiente (T+1), según el comportamiento documentado del motor.
-        const expiresAfterTurn = st.phase === PHASE.RESOLUTION ? st.turn : st.turn + 1;
-        st.effects.joseBlas = { area: target.area, expiresAfterTurn };
+        // Impreso: «elude la Fase de Resolución este turno». El ejemplo del
+        // reglamento añade únicamente que en el Movimiento siguiente puede
+        // abandonar por completo una zona contestada: no extiende la protección
+        // a la Resolución del turno siguiente.
+        const expiresAfterTurn = st.turn;
+        const leaveUntilTurn = st.turn + 1;
+        st.effects.joseBlas = { area: target.area, expiresAfterTurn, leaveUntilTurn };
         this.#log(
           st.phase === PHASE.RESOLUTION
             ? `${card.name}: el grupo español del área ${target.area} no sufre bajas durante esta Resolución.`
@@ -857,29 +915,26 @@ export class Game {
       }
       case 'spanish_discard': {
         // Colaboración con los franceses [CONFIRMADO ej. turno 2]. Impreso: España
-        // descarta una carta «al azar»; sin `discardCardId` se usa el RNG de la
-        // partida (determinista por semilla). El override explícito se conserva por
-        // compatibilidad previa y ya fue validado en #validateCardTarget.
+        // descarta una carta «al azar» usando exclusivamente el RNG de la
+        // partida (determinista por semilla). Se ignora discardCardId legado.
         const hand = st.hands.spanish;
         if (hand.length === 0) {
-          this.#log('Colaboración: la mano española está vacía, sin efecto.');
+          this.#log(`${card.name}: la mano española está vacía, sin efecto.`);
           break;
         }
         let discardId;
-        if (target.discardCardId != null) {
-          discardId = target.discardCardId;
-        } else {
-          discardId = hand[Math.floor(this.rng() * hand.length)];
-        }
+        discardId = hand[Math.floor(this.rng() * hand.length)];
         hand.splice(hand.indexOf(discardId), 1);
         st.discards.spanish.push(discardId);
-        this.#log(`Colaboración con los franceses: España descarta ${CARDS[discardId].name}.`);
+        // No revelar la identidad privada de la carta descartada en la mesa.
+        this.#log(`${card.name}: España descarta una carta al azar.`);
         break;
       }
       case 'spanish_split_once': {
-        // La Turba se Dispersa [CONFIRMADO ej. turno 4]
+        // La turba se dispersa [CONFIRMADO ej. turno 4]
         st.effects.turbaActive = true;
-        this.#log('La Turba se Dispersa: España puede dividir un grupo este turno (indicando nº de cubos).');
+        st.effects.turbaSplitOrigin = null;
+        this.#log(`${card.name}: España puede dividir una agrupación en dos grupos en el próximo Movimiento (indicando nº de cubos).`);
         break;
       }
       case 'unlock_artillery_areas': {
@@ -887,13 +942,13 @@ export class Game {
         st.effects.presosActive = false;
         st.effects.presosSelection = selection;
         this.#log(
-          `Los Presos: se anuncia la exención de la orden española ${selection.order} hacia ${selection.area}` +
+          `Presos de la Cárcel Real: se anuncia la exención de la orden española ${selection.order} hacia ${selection.area}` +
           (selection.requestedOmitResolution ? ' (omisión de Resolución solicitada).' : '.'),
         );
         break;
       }
       case 'recruit_red': {
-        // Velarde y Soldados consumen exactamente una reserva roja y colocan
+        // Capitán Pedro Velarde y Los soldados se escapan de los cuarteles consumen exactamente una reserva roja y colocan
         // exactamente una unidad en el destino elegido. La validación previa
         // impide consumir la carta o mutar el estado si falta algún requisito.
         const area = target.area;
@@ -927,6 +982,10 @@ export class Game {
 
   startOrders() {
     this.#requirePhase(PHASE.PREPARATION);
+    const pendingImmediate = this.#pendingImmediateCards();
+    if (pendingImmediate.length > 0) {
+      throw new Error('Hay una carta inmediata pendiente; debe jugarse inmediatamente antes de salir de Preparación');
+    }
     this.state.movementExecuted = false;
     this.state.phase = PHASE.ORDERS;
     this.state.orders = { french: [], spanish: [] };
@@ -952,7 +1011,19 @@ export class Game {
     if (errors.length) {
       throw new Error(`Orden inválida (${describeOrder(o)}): ${errors.join('; ')}`);
     }
-    this.state.orders[side].push({ ...candidate, orderId: `${side}-${this.state.nextOrderId++}` });
+    // La sesión puede reabrir una revelación tras una corrección bilateral.
+    // Conservamos la identidad de las órdenes no tocadas; las nuevas reciben
+    // el siguiente identificador libre como antes.
+    const usedOrderIds = new Set([...this.state.orders.french, ...this.state.orders.spanish]
+      .map((existing) => existing.orderId).filter(Boolean));
+    let orderId = candidate.orderId;
+    if (orderId != null) {
+      if (usedOrderIds.has(orderId)) throw new Error(`orderId duplicado '${orderId}'`);
+    } else {
+      do orderId = `${side}-${this.state.nextOrderId++}`;
+      while (usedOrderIds.has(orderId));
+    }
+    this.state.orders[side].push({ ...candidate, orderId });
   }
 
   clearOrders(side) {
@@ -1012,19 +1083,26 @@ export class Game {
     if (myCubes < 1) errors.push(`no hay grupo ${side === SIDE.SPANISH ? 'español' : 'francés'} en el área ${o.from}`);
 
     if (side === SIDE.SPANISH) {
-      // Los grupos españoles NO se dividen (salvo La Turba se Dispersa) [CONFIRMADO]
+      // Los grupos españoles NO se dividen (salvo La turba se dispersa) [CONFIRMADO]
       const fromSame = mine.filter((x) => !x.enter && x.from === o.from);
       if (fromSame.length > 0 && !st.effects.turbaActive) {
-        errors.push('los grupos españoles no pueden dividirse ni tener dos órdenes desde el mismo origen (salvo La Turba se Dispersa)');
+        errors.push(`los grupos españoles no pueden dividirse ni tener dos órdenes desde el mismo origen (salvo ${CARDS.turba.name})`);
       }
       if (o.cubes != null && !st.effects.turbaActive) {
-        errors.push('solo con La Turba se Dispersa se indica el nº de cubos por orden');
+        errors.push(`solo con ${CARDS.turba.name} se indica el nº de cubos por orden`);
       }
       if (st.effects.turbaActive) {
-        const implicitSplit = fromSame.some((x) => x.cubes == null) ||
-          (fromSame.length > 0 && o.cubes == null);
-        if (implicitSplit) {
-          errors.push('con La Turba cada orden de un grupo dividido debe indicar sus cubos explícitamente');
+        const splitOrigins = new Set(mine.filter((x) => x.cubes != null).map((x) => x.from));
+        if (o.cubes != null) splitOrigins.add(o.from);
+        if (splitOrigins.size > 1) {
+          errors.push(`${CARDS.turba.name} solo permite una división por turno`);
+        }
+        if (fromSame.length >= 2) {
+          errors.push(`${CARDS.turba.name} solo permite separar una agrupación en dos grupos`);
+        }
+        const isSplit = fromSame.length > 0;
+        if (isSplit && (fromSame[0].cubes == null || o.cubes == null)) {
+          errors.push(`con ${CARDS.turba.name} cada orden de la división debe indicar sus cubos explícitamente`);
         }
         if (o.cubes != null) {
           const total = fromSame.reduce((s, x) => s + (x.cubes ?? 0), 0) + o.cubes;
@@ -1057,6 +1135,21 @@ export class Game {
 
   startMovement() {
     this.#requirePhase(PHASE.ORDERS);
+    if (this.state.effects.turbaActive) {
+      const splitOrders = this.state.orders.spanish.filter((order) => order.cubes != null);
+      if (splitOrders.length > 0) {
+        const origins = new Set(splitOrders.map((order) => order.from));
+        const origin = splitOrders[0].from;
+        const sameOrigin = this.state.orders.spanish.filter((order) => order.from === origin);
+        const groupSize = this.state.board[origin]?.spanish ?? 0;
+        const total = splitOrders.reduce((sum, order) => sum + order.cubes, 0);
+        const partialSingle = sameOrigin.length === 1 && splitOrders.length === 1 && total < groupSize;
+        const completeDouble = sameOrigin.length === 2 && splitOrders.length === 2 && total === groupSize;
+        if (origins.size !== 1 || (!partialSingle && !completeDouble) || total > groupSize) {
+          throw new Error(`${CARDS.turba.name} solo permite una división de una agrupación en dos grupos; el remanente en origen cuenta como segundo grupo`);
+        }
+      }
+    }
     this.state.movementExecuted = false;
     this.state.resolutionApplied = false;
     this.state.phase = PHASE.MOVEMENT;
@@ -1082,7 +1175,7 @@ export class Game {
    *  [CONFIRMADO] Cada orden debe ejecutarse con ≥1 cubo y todas deben cumplirse.
    *  Nota: en el juego físico Francia elige DESPUÉS de ver el movimiento español;
    *  aquí se hace antes de ejecutar, porque los compromisos españoles son
-   *  deterministas (grupo completo, o nº explícito con La Turba) y los choques
+   *  deterministas (grupo completo, o nº explícito con La turba se dispersa) y los choques
    *  (swaps) se resuelven con esos compromisos. Ver DEVELOPMENT.md. */
   commitFrenchAllocations(allocations) {
     this.#requirePhase(PHASE.MOVEMENT);
@@ -1163,13 +1256,17 @@ export class Game {
    */
   executeMovement() {
     const originalState = this.state;
+    const originalRngState = this.rng.getState?.();
     const workingState = structuredClone(originalState);
     this.state = workingState;
 
     try {
       const result = this.#executeMovement();
       this.state = originalState;
-      if (!result) return result;
+      if (!result) {
+        if (originalRngState != null) this.rng.setState(originalRngState);
+        return result;
+      }
 
       // Conserva las referencias públicas principales por compatibilidad,
       // aunque el plan se haya calculado sobre el clon aislado. `reserves` y
@@ -1242,6 +1339,7 @@ export class Game {
       return result;
     } catch (error) {
       this.state = originalState;
+      if (originalRngState != null) this.rng.setState(originalRngState);
       throw error;
     }
   }
@@ -1460,8 +1558,9 @@ export class Game {
         const routeIsBlocked = routeBlocked(o.orderId, o.index, o.from, o.to, moving);
         if (!Number.isInteger(moving) || moving < 1 || moving > group || routeIsBlocked) continue;
         if (selected && moving > 2) continue;
-        const protectedArea = st.effects.joseBlas?.area === o.from;
-        if (projection[o.from].french > 0 && !protectedArea && moving > Math.floor(group / 2)) continue;
+        const canLeaveWithMolina = st.effects.joseBlas?.area === o.from &&
+          st.turn <= (st.effects.joseBlas.leaveUntilTurn ?? st.effects.joseBlas.expiresAfterTurn);
+        if (projection[o.from].french > 0 && !canLeaveWithMolina && moving > Math.floor(group / 2)) continue;
 
         const fo = !o.enter && !routeIsBlocked
           ? french.find((candidate) => !candidate.enter &&
@@ -1528,17 +1627,18 @@ export class Game {
       }
 
       // Se valida antes de omitir un swap perdido: el tamaño real de la orden
-      // sigue siendo relevante para Los Presos y para la atomicidad del paquete.
+      // sigue siendo relevante para Presos de la Cárcel Real y para la atomicidad del paquete.
       if (selected && (!Number.isInteger(moving) || moving < 1 || moving > 2)) {
-        spanishErrors.push(`${describeOrder(o)}: Los Presos solo permite ejecutar hasta 2 efectivos`);
+        spanishErrors.push(`${describeOrder(o)}: Presos de la Cárcel Real solo permite ejecutar hasta 2 efectivos`);
         continue;
       }
       if (!Number.isInteger(moving) || moving < 1 || moving > group) {
         spanishErrors.push(`${describeOrder(o)}: el grupo del área ${o.from} no tiene tantos cubos`);
         continue;
       }
-      const protectedArea = st.effects.joseBlas?.area === o.from;
-      if (sim[o.from].french > 0 && !protectedArea && moving > Math.floor(group / 2)) {
+      const canLeaveWithMolina = st.effects.joseBlas?.area === o.from &&
+        st.turn <= (st.effects.joseBlas.leaveUntilTurn ?? st.effects.joseBlas.expiresAfterTurn);
+      if (sim[o.from].french > 0 && !canLeaveWithMolina && moving > Math.floor(group / 2)) {
         spanishErrors.push(
           `${describeOrder(o)}: sale de zona contestada ${o.from} sin dejar la mitad ` +
           `(deben quedarse ≥ ${Math.ceil(group / 2)} de ${group})`,
@@ -1738,7 +1838,7 @@ export class Game {
     const st = this.state;
     const cell = st.board[areaId];
     if (st.effects.presosSelection?.omitResolution && st.effects.presosSelection.area === areaId) {
-      this.#log(`Resolución área ${areaId}: omitida por Los Presos.`);
+      this.#log(`Resolución área ${areaId}: omitida por Presos de la Cárcel Real.`);
       return;
     }
     if (cell.french <= 0 || cell.spanish <= 0) return;
@@ -1765,8 +1865,9 @@ export class Game {
       this.#log('  Artillería protege los cubos franceses del área 10: sin bajas.');
       removed = 0;
     }
-    if (spanishWeaker && st.effects.joseBlas?.area === areaId) {
-      this.#log(`  José Blas Molina protege al grupo español del área ${areaId}: sin bajas.`);
+    if (spanishWeaker && st.effects.joseBlas?.area === areaId &&
+        st.turn <= (st.effects.joseBlas.expiresAfterTurn ?? st.turn)) {
+      this.#log(`  José Blas Molina y Soriano protege al grupo español del área ${areaId}: sin bajas.`);
       removed = 0;
     }
 
@@ -1817,19 +1918,19 @@ export class Game {
 
     if (deferAdvance) return;
 
-    // Expiración de José Blas: jugada en Movimiento, la protección cubre la Resolución
-    // de T y la de T+1 (con permiso de salida completa en el Movimiento de T+1); jugada
-    // en Resolución cubre solo la actual. En ambos casos se retira tras aplicar la
-    // Resolución que cierra su duración (`expiresAfterTurn`).
-    if (st.effects.joseBlas && st.turn >= st.effects.joseBlas.expiresAfterTurn) {
+    // José Blas protege solo la Resolución del turno en que se juega. Si se
+    // jugó en Movimiento, permanece visible durante el Movimiento siguiente
+    // exclusivamente para permitir la salida completa de una zona contestada.
+    if (st.effects.joseBlas && st.turn >= (st.effects.joseBlas.leaveUntilTurn ?? st.effects.joseBlas.expiresAfterTurn)) {
       const idx = st.inPlay.spanish.indexOf('jose_blas_molina');
       if (idx !== -1) st.inPlay.spanish.splice(idx, 1);
       st.effects.joseBlas = null;
-      this.#log('José Blas Molina: el efecto expira.');
+      this.#log('José Blas Molina y Soriano: el efecto expira.');
     }
 
     // Efectos de un solo turno.
     st.effects.turbaActive = false;
+    st.effects.turbaSplitOrigin = null;
     st.effects.presosActive = false;
     st.effects.muratActive = false;
     st.effects.caballeriaPending = null;
@@ -1855,6 +1956,7 @@ export class Game {
       st.orders = { french: [], spanish: [] };
       st.allocations = [];
       st.denial = { french: false, spanish: false };
+      st.preparationDrawn = { french: false, spanish: false };
       this.#log(`--- Turno ${st.turn}: fase de Preparación ---`);
     }
   }
@@ -1898,12 +2000,21 @@ export class Game {
     return [...this.state.log];
   }
 
+  /** Eventos aptos para la mesa común; los registros privados quedan locales. */
+  getPublicLog() {
+    return this.state.log.filter((entry) => entry.public !== false).map((entry) => ({ ...entry }));
+  }
+
   // ------------------------------------------------------------
   // Serialización (guardar/cargar partidas)
   // ------------------------------------------------------------
 
   toJSON() {
-    return JSON.parse(JSON.stringify({ seed: this.seed, state: this.state }));
+    return JSON.parse(JSON.stringify({
+      seed: this.seed,
+      rngState: this.rng.getState?.(),
+      state: this.state,
+    }));
   }
 
   static fromJSON(data) {
@@ -1920,6 +2031,7 @@ export class Game {
     game.state.effects.muratActive ??= false;
     game.state.effects.caballeriaPending ??= null;
     game.state.effects.spanishVictory ??= null;
+    game.state.preparationDrawn ??= { french: false, spanish: false };
     // Normaliza partidas antiguas que pudieran haber guardado Fusilamientos
     // en la mano: desde esta regla la carta es pública y permanente.
     const legacyFusilamientos = game.state.hands?.french?.indexOf('fusilamientos');
@@ -1977,7 +2089,11 @@ export class Game {
       game.state.movementExecuted =
         game.state.phase === PHASE.RESOLUTION || game.state.phase === PHASE.GAME_OVER;
     }
-    game.rng = makeRng(data.seed); // TODO: el estado del RNG no se preserva
+    // Los guardados nuevos reanudan exactamente la posición del RNG. Los
+    // guardados legacy no tenían esa información: se aceptan conservando la
+    // posición posterior a la baraja inicial, que es la mejor compatibilidad
+    // posible sin inventar consumos históricos.
+    if (data.rngState != null) game.rng.setState(data.rngState);
     return game;
   }
 }

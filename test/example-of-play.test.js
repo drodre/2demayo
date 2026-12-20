@@ -66,7 +66,7 @@ describe('Example of Play — Turno 1', () => {
     assert.equal(g.state.board[10].french, 1);
     assert.equal(g.state.eliminated.spanish, 0);
     assert.equal(g.state.eliminated.french, 0);
-    assert.ok(g.getLog().some((l) => l.msg.includes('José Blas Molina protege')));
+    assert.ok(g.getLog().some((l) => l.msg.includes('José Blas Molina y Soriano protege')));
     // Avanzamos al turno 2 con iniciativa española (empate 0-0)
     assert.equal(g.state.turn, 2);
     assert.equal(g.state.initiative, SIDE.SPANISH);
