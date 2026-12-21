@@ -270,18 +270,21 @@ function movementActions(observation) {
   const out = [];
   const mv = observation.movement;
 
-  // Ventana ya cerrada por este bando: no hay nada más que decidir. Sin esta
-  // guarda, Francia reenviaría sus asignaciones indefinidamente e impediría
-  // que España confirmara.
-  if (mv.confirmed) return null;
-
-  // Decisión pendiente propia (Tiesto para Francia, Desorden para España).
+  // Decisión pendiente PRIMERO: puede aparecer después de que este bando ya
+  // confirmara su ventana (España juega Tiesto y obliga a Francia a elegir).
+  // Si la elección es del rival, este bando espera.
   const pending = observation.pendingDecision;
-  if (pending && pending.actor === observation.side && !pending.selectedOrderId) {
+  if (pending && !pending.selectedOrderId) {
+    if (pending.actor !== observation.side) return null;
     const orderId = choosePendingOrder(observation, pending);
     if (orderId) out.push(action(ACTION.CHOOSE_PENDING, { orderId }));
     return out;
   }
+
+  // Ventana ya cerrada por este bando: no hay nada más que decidir. Sin esta
+  // guarda, Francia reenviaría sus asignaciones indefinidamente e impediría
+  // que España confirmara.
+  if (mv.confirmed) return null;
   if (pending && pending.actor === observation.side && pending.selectedOrderId) {
     // Tiesto ya elegido: solo falta la asignación coherente (la calcula Francia).
   }

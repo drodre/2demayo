@@ -190,6 +190,11 @@ estado *inmediato* (los cambios se materializan en la Resolución). Como el
 evaluador compara estados absolutos, «pasar» gana por defecto. El síntoma
 medible es 8 `pass` frente a 1.
 
+**Estado tras el Hito 3:** el cuello de botella no era el evaluador sino **qué
+se decidía**. Con la política `smart` (cartas con objetivo simulado + asignación
+elegida) Francia pasa de 0/20 a **7/20** victorias (14/40), sin tocar el
+evaluador. Ver `BOTS-PLAN.md` §17.
+
 **Estado tras el Hito 2b:** el delta y la profundidad 2 se implementaron y
 **recuperan** el rendimiento (25 → 33) pero **no superan** a `scripted` (33).
 La causa: `deltaScore` es `score()` absoluto más un sumando de progreso, y
@@ -251,6 +256,13 @@ Francia pero la bloquea).
 **Por qué importa:** puede ser (a) un desequilibrio real del juego con estos
 bots, (b) una política francesa demasiado pasiva, o (c) una regla mal
 interpretada. **No está determinado cuál.**
+
+**Actualización (Hito 3):** Francia **sí puede ganar**: `smart` vence en 14/40
+partidas y todas las victorias cumplen la condición real del motor. Por tanto
+no era un bug del motor, era la política. Queda pendiente explicar por qué
+`smart` como **España** también gana 20/20 y por qué en `smart vs smart` gana
+España: la ventaja puede ser legítima (iniciativa inicial española, regla de
+empate) o un desequilibrio a revisar con el reglamento. Sin determinar.
 
 **Propuesta:** antes de tocar nada, comprobar con una partida manual contra el
 tablero físico si Francia puede ganar. Si el motor lo impide, es un bug; si no,

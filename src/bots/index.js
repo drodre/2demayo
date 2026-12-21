@@ -27,6 +27,9 @@ export { candidateOrders, candidatePackages, packageToOrders } from './legal-mov
 export { adaptiveLimit, DEFAULT_BUDGET_MS } from './planner.js';
 export { progressSnapshot, deltaScore, DELTA_WEIGHTS } from './evaluator.js';
 export { arena, playOne, frenchProgressScore } from './bench.js';
+export { smartPolicy } from './policies/smart.js';
+export { playableCards, movementCardActions, resolutionCardActions } from './cards.js';
+export { candidateAllocations, planAllocations } from './allocations.js';
 export {
   forkGame, simulatePackage, simulateResolution, defaultAllocations,
   spanishMovableFrom, frenchGates, totals,

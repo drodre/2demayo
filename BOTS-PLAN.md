@@ -575,3 +575,68 @@ Verificación: `npm test` → **292 pruebas, 292 pasan** (272 previas + 20 nueva
 Ajustar pesos no resolverá esto: hacen falta **búsqueda de más profundidad**
 (3) o un evaluador entrenado por autojuego, no más heurística manual. Ver
 `HALLAZGOS.md` `B2.2` y `B2.3`.
+
+---
+
+## 17. Estado del Hito 3 (implementado — primera mejora real demostrada)
+
+Rama `feat/bots-h3`. El bot empieza a **ganar**: 35 % de victorias francesas
+frente al 0 % de todos los hitos anteriores.
+
+| Fichero | Añadido en Hito 3 |
+|---|---|
+| `src/bots/cards.js` | `playableCards()`, `movementCardActions()`, `resolutionCardActions()`: cada carta se juega sobre el **objetivo simulado** que más mejora la posición, no sobre «la primera zona contestada» |
+| `src/bots/allocations.js` | `candidateAllocations()` y `planAllocations()`: reparto de cubos francés por orden (completo / mínimo / equilibrado / grupo−1 si hay Tiesto) elegido por simulación |
+| `src/bots/policies/smart.js` | Política que combina órdenes (2b), cartas de Movimiento, asignación elegida y cartas de Resolución |
+| `test/bots-cards.test.js` | 20 pruebas de cartas, asignación y política smart |
+
+Verificación: `npm test` → **312 pruebas, 312 pasan** (292 previas + 20 nuevas).
+
+### Medición (Francia con cada política, 20 partidas)
+
+| Política | Victorias FR | Españoles eliminados | Españoles vivos | Bajas FR |
+|---|---|---|---|---|
+| `scripted` | 0/20 | 4,3 | 4,2 | 0,0 |
+| `search` (2b) | 0/20 | 4,3 | 4,2 | 0,0 |
+| **`smart`** (Hito 3) | **7/20** | **6,3** | **2,2** | 0,0 |
+
+Con 40 partidas: **14/40 (35 %)** de victorias francesas, 0 errores, 6,0
+españoles eliminados de media. Cada victoria se verificó contra la condición
+real del motor (0 cubos españoles, 4/4 puertas, < 4 bajas francesas): no hay
+falsos positivos.
+
+### Por qué funcionó donde la búsqueda de órdenes no
+
+El Hito 3 no cambia el evaluador: **cambia qué se decide**. El cuello de
+botella no estaba en elegir mejor entre paquetes de órdenes, sino en:
+
+1. **Las cartas se desperdiciaban.** Al final de 10 partidas el bot acumulaba
+   19 Murat, 9 Órdenes de Napoleón y 9 Daoiz en la mano. Ahora juega las
+   cartas con el objetivo que el motor demuestra mejor.
+2. **La asignación era trivial** (grupo completo en todas las órdenes). Ahora
+   se prueban repartos.
+3. **El objetivo de las cartas era «la primera zona contestada»**; ahora se
+   simula la Resolución con cada zona y se elige la que cambia las bajas.
+
+Dato clave: eliminar españoles sube de 4,3 a 6,3 y los supervivientes bajan de
+4,2 a 2,2. Francia pierde el turno 10 **solo** si queda 1 español vivo, así
+que ese margen es lo que convierte derrotas en victorias.
+
+### Bugs corregidos en el hito
+
+- `playableCards()` no filtraba `playImmediately`: la política intentaba jugar
+  Colaboración y La turba fuera de la Preparación, donde el motor las rechaza.
+- **Orden de la decisión pendiente**: tanto `smart` como `scripted` miraban
+  `movement.confirmed` antes que `pendingDecision`. Si España jugaba Tiesto
+  después de que Francia confirmara, nadie resolvía la elección y la partida se
+  quedaba atascada en Movimiento.
+- **Tiesto + asignación**: la carta valida la elección *contra* las
+  asignaciones, así que primero hay que asignar grupo−1 y después elegir la
+  agrupación. Además, `pendingDecision` no publica `origin`; el origen se
+  deduce de `eligibleOrderIds`.
+
+### Pendiente
+
+`P1.1` sigue abierto: `smart` mejora a **ambos** bandos (España también gana
+20/20), así que la ventaja española estructural continúa sin explicar. Ver
+`HALLAZGOS.md`.
