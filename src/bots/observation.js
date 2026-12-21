@@ -144,6 +144,10 @@ export function observe(session, side) {
       french: pub.board[area].french,
       spanish: pub.board[area].spanish,
       controlledByFrench: pub.board[area].french >= 1,
+      // Reservas francesas fuera de la puerta: cubos físicos visibles en la
+      // mesa, no información privada. La reserva de reclutamiento (roja/azul)
+      // sí es privada de cada bando y no se expone.
+      frenchReserves: publicReserves(session)?.gates?.[area] ?? 0,
     })),
     areas: AREA_IDS.map((area) => area),
 
@@ -196,6 +200,12 @@ export function observe(session, side) {
 
     victory: { winner: pub.winner ?? null },
   };
+}
+
+/** Reservas de puerta: público (cubos fuera del tablero). */
+function publicReserves(session) {
+  const reserves = session.game?.state?.reserves;
+  return reserves ? { gates: { ...reserves.gates } } : null;
 }
 
 function publicCards(session, side) {

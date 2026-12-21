@@ -15,3 +15,9 @@ export {
 } from './fairness.js';
 export { applyAction, applyDecision, step, createRunner } from './driver.js';
 export { manualPolicy, firstLegalPolicy } from './policies/reference.js';
+export { scriptedPolicy, decisionSeed } from './policies/scripted.js';
+export { playGame, playTurn } from './autoplay.js';
+export {
+  forkGame, simulatePackage, simulateResolution, defaultAllocations,
+  spanishMovableFrom, frenchGates, totals,
+} from './forecast.js';

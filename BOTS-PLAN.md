@@ -387,6 +387,53 @@ modelo del rival, integración en `public/app.js`.
 
 ---
 
+## 14. Estado del Hito 1 (implementado)
+
+Bot `scripted` determinista + arnés autoplay. Rama `feat/bots`.
+
+| Fichero | Contenido |
+|---|---|
+| `src/bots/forecast.js` | `forkGame()` (`Game.fromJSON` + estado del RNG), `simulatePackage()` (ejecuta el motor sobre una copia), `simulateResolution()`, `defaultAllocations()`, `spanishMovableFrom()`, `frenchGates()`, `totals()` |
+| `src/bots/policies/scripted.js` | `scriptedPolicy({seed})`: Preparación (carta inicial, inmediatas, reclutamiento, robo/denegación), Órdenes (ambos bandos, respetando cupo francés y no-división española), Movimiento (asignación + confirmación, Tiesto/Desorden), Resolución (cartas con objetivo y confirmación). Con `veto()` por turno |
+| `src/bots/autoplay.js` | `playTurn()` y `playGame()`: recorren la secuencia real de `LocalSession` (revelar → asignar → ejecutar → sincronización física → Resolución → avance), con recuperación bilateral ante un Movimiento rechazado |
+| `test/bots-scripted.test.js` | 19 pruebas: previsión, determinismo, cupo francés, no-división española, vetos, partidas completas e invariantes |
+
+Verificación: `npm test` → **249 pruebas, 249 pasan**. 60 partidas completas en ~1,45 s
+(~24 ms/partida), 0 errores, 100 % deterministas por semilla; 30/30 sin cubos ni reservas
+negativas y todas terminan en `game_over`.
+
+### Qué aprendió el arnés (valor del oráculo)
+
+1. **La sesión no sabe añadir una orden de entrada de reservas**: `addDraft()` hace
+   `Number(from)`, así que `from: null` se convierte en `0` y el motor la rechaza.
+   La UI (`public/app.js`) **sí** ofrece entradas, por lo que el camino web no está
+   cubierto por esa API. El driver las construye con `enterOrder()` replicando la
+   validación, sin tocar `src/web/`. *Deuda: `addDraft` debería aceptar entradas o
+   exponer `addEnterDraft`.*
+2. **El paquete francés se cancela entero** si España contesta un origen durante el
+   Movimiento. El arnés lo trata como decisión de mesa: recuperación bilateral, veto de
+   la orden culpable (y de las demás, porque la cancelación es atómica) y reconstrucción
+   del paquete. Sin ese tratamiento, el bot entra en un bucle determinista de rechazos.
+3. **Las reservas de puerta son públicas** (cubos fuera del tablero) y faltaban en la
+   observación; ahora `gates[].frenchReserves` las expone. La reserva de reclutamiento
+   (roja/azul) sigue siendo privada.
+4. **`scripted` es demasiado pasivo como Francia**: 0/60 victorias. Domina el tablero
+   (hasta 16 cubos y 4/4 puertas) pero no elimina a los últimos españoles antes del
+   turno 10, porque España recluta. Es exactamente lo que el Hito 2 debe resolver con
+   búsqueda y evaluador: el oráculo ya marca el listón a batir.
+
+### Decisiones tomadas
+
+- **La previsión usa el motor real** (`Game.fromJSON` sobre una copia), nunca reglas
+  duplicadas: una corrección del reglamento llega gratis al bot.
+- **`decide()` normaliza la lista vacía a `null`** para que el driver distinga «no
+  actúo» de una decisión sin acciones.
+- **La política es incremental**: usa `ownDraft` para no repetir orígenes; `pass` solo
+  cuando el borrador está vacío (nunca pisa órdenes ya escritas).
+- **`guarded()`** audita cada observación antes de decidir, también en autoplay.
+
+---
+
 ## 12. Recomendación de arranque
 
 Empezar por **Hito 0 + Hito 1** (`fairness` + `scripted`) antes de cualquier heurística:
