@@ -1,0 +1,17 @@
+// ============================================================
+// Bots — punto de entrada.
+//
+// Hito 0: contrato, frontera de privacidad y driver. Las políticas
+// heurísticas llegan en los hitos 1–3 (ver BOTS-PLAN.md).
+//
+// Dependencias permitidas: `src/engine` y `src/web/game-session`. Este módulo
+// nunca se importa desde el motor ni desde la sesión.
+// ============================================================
+
+export { ACTION, action, describeAction, isPolicy } from './actions.js';
+export { observe, handCards, MOVEMENT_STATE, MOVEMENT_UNCERTAIN, RESOLUTION_STATE } from './observation.js';
+export {
+  assertFair, assertOwnHandOnly, auditSession, guarded, PrivacyViolation,
+} from './fairness.js';
+export { applyAction, applyDecision, step, createRunner } from './driver.js';
+export { manualPolicy, firstLegalPolicy } from './policies/reference.js';
