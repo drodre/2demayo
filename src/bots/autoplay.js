@@ -59,7 +59,7 @@ export function playTurn(session, policies, { maxSteps = 200, onStep = null, phy
     for (const side of order) {
       const policy = policyFor(side);
       const observation = observe(session, side);
-      const decision = policy.decide(observation);
+      const decision = policy.decide(observation, { session });
       if (!decision) continue;
       const list = Array.isArray(decision) ? decision : [decision];
       if (list.length === 0) continue;

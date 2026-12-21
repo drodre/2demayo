@@ -198,7 +198,26 @@ export function observe(session, side) {
       physicalAcknowledged: Boolean(priv.resolutionPhysicalAcknowledged),
     },
 
-    victory: { winner: pub.winner ?? null },
+    // Marcador público: las bajas se cuentan en el tablero físico y el umbral
+    // de derrota francesa es una regla conocida, no información privada.
+    victory: {
+      winner: pub.winner ?? null,
+      frenchEliminated: publicVictory(session)?.eliminated?.french ?? 0,
+      spanishEliminated: publicVictory(session)?.eliminated?.spanish ?? 0,
+      threshold: publicVictory(session)?.victoryThreshold ?? 4,
+      spanishVictoryAvailable: Boolean(publicVictory(session)?.effects?.spanishVictory),
+    },
+  };
+}
+
+/** Marcador de bajas y umbral: público (se lleva en el tablero físico). */
+function publicVictory(session) {
+  const state = session.game?.state;
+  if (!state) return null;
+  return {
+    eliminated: { french: state.eliminated?.french ?? 0, spanish: state.eliminated?.spanish ?? 0 },
+    victoryThreshold: state.victoryThreshold,
+    effects: { spanishVictory: state.effects?.spanishVictory ?? null },
   };
 }
 

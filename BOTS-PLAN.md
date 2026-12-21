@@ -443,3 +443,76 @@ información oculta: no divide, y su paquete es único por grupo), y Francia des
 (asignación + entradas + condicionales).
 
 Sin autorización explícita no se escribe código en `src/`; este documento solo planifica.
+
+---
+
+## 15. Estado del Hito 2 (implementado, con resultado negativo medido)
+
+Rama `feat/bots-h2`. Infraestructura de búsqueda completa y medida.
+
+| Fichero | Contenido |
+|---|---|
+| `src/bots/evaluator.js` | `score(observation, weights)`, `DEFAULT_WEIGHTS` justificados, `estimateStrength()`, `estimateCasualties()`, `frenchWins()`, `frenchReach()`, `cardValue()` |
+| `src/bots/legal-moves.js` | `candidateOrders()` (filtra salidas de zona contestada, no-división española, bloqueo de Artillería, cupo francés) y `candidatePackages()` (Top-K sin repetir origen/destino) |
+| `src/bots/planner.js` | `planOrders()`: enumera → simula con el MOTOR real → puntúa → elige; penaliza fuerte los paquetes cancelados |
+| `src/bots/policies/search.js` | `searchPolicy()`: búsqueda en Órdenes, delega en `scripted` para el resto |
+| `test/bots-search.test.js` | 23 pruebas del evaluador, la enumeración, el planificador y la política |
+
+Verificación: `npm test` → **272 pruebas, 272 pasan** (249 previas intactas + 23 nuevas).
+
+### Resultado medido (20 partidas por configuración)
+
+| Métrica (Francia con cada política) | `scripted` | `search` |
+|---|---|---|
+| Españoles eliminados | **85** | 79 |
+| Bajas francesas sufridas | 0 | 13 |
+| Españoles vivos al final | **84** | 90 |
+| Puertas controladas | **80** | 79 |
+| Veces que «pasa» en Órdenes | **1** | 8 |
+| Victorias francesas | 0/20 | 0/20 |
+
+**Conclusión honesta: `search` NO supera a `scripted` con estos pesos.** Juega
+ligeramente peor y pasa demasiadas veces. El planificador y el evaluador son
+correctos (lo demuestran 23 pruebas), pero el modelo de 1 paso con estos pesos no
+aporta ventaja en este juego.
+
+### Causa raíz identificada
+
+1. **El evaluador puntúa el estado, no el progreso.** Casi ningún movimiento
+   mejora el estado *inmediato*: mover cubos a una zona propia no cambia ninguna
+   condición de victoria hasta que se resuelve. Resultado: `pass` gana por defecto
+   (8 veces contra 1 de `scripted`).
+2. **`frenchReach` y `contactPressure` no compensan**: mover aleja cubos de un
+   frente y acerca a otro, con saldo ~0.
+3. **El bando español está estructuralmente favorecido** en esta implementación:
+   recluta (Velarde, Soldados) y Francia solo puede eliminar por Resolución.
+
+### Bugs reales encontrados y corregidos en el proceso
+
+- `guarded()` **descartaba el contexto** y `searchPolicy` nunca recibía la
+  sesión: delegaba siempre en `scripted` sin que se notara. Corregido en
+  `fairness.js`.
+- `candidateOrders()` generaba **varias órdenes españolas desde el mismo
+  origen** (una por destino); el motor las rechaza. Ahora se conserva solo el
+  mejor destino por origen.
+- El evaluador **no tenía término de bajas españolas**, pese a que la condición
+  francesa es «cero cubos españoles».
+- Verificado contra el motor que la **inmunidad de Artillería protege los cubos
+  franceses**, no los españoles (tres hipótesis erróneas de test descartadas
+  comparando con `resolve()` real).
+
+### Qué haría falta para que la búsqueda gane
+
+1. **Evaluar el DELTA**, no el estado: recompensar la variación de la
+   probabilidad de victoria francesa (p. ej. `Δ(cubos españoles vivos)` y
+   `Δ(puertas)`), no el valor absoluto.
+2. **Búsqueda de 2 pasos** (mi movimiento → respuesta rival más probable) para
+   no pasar cuando el rival capitaliza.
+3. **Presupuesto por fase** y `limit` adaptativo; hoy `considered` cae a 3 en
+   posiciones con pocos candidatos.
+4. Recalibrar `spanishCubeEliminatedValue` frente a `estimateCasualties`, que
+   solo estima una pasada de Resolución.
+
+Estas cuatro líneas son el trabajo del **Hito 2b**, no un ajuste cosmético: sin
+el delta y sin profundidad 2, la búsqueda seguirá por detrás de la heurística
+manual.

@@ -17,6 +17,13 @@ export { applyAction, applyDecision, step, createRunner } from './driver.js';
 export { manualPolicy, firstLegalPolicy } from './policies/reference.js';
 export { scriptedPolicy, decisionSeed } from './policies/scripted.js';
 export { playGame, playTurn } from './autoplay.js';
+export { searchPolicy } from './policies/search.js';
+export { planOrders } from './planner.js';
+export {
+  score, DEFAULT_WEIGHTS, estimateCasualties, estimateStrength, frenchWins,
+  frenchReach, cardValue,
+} from './evaluator.js';
+export { candidateOrders, candidatePackages, packageToOrders } from './legal-moves.js';
 export {
   forkGame, simulatePackage, simulateResolution, defaultAllocations,
   spanishMovableFrom, frenchGates, totals,

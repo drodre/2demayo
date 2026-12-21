@@ -161,9 +161,11 @@ export function auditSession(session, side) {
 export function guarded(policy, { assert = assertFair } = {}) {
   return {
     ...policy,
-    decide(observation) {
+    decide(observation, context) {
       assert(observation);
-      return policy.decide(observation);
+      // El contexto (la sesión, para simular) no es información oculta: se
+      // propaga tal cual a la política envuelta.
+      return policy.decide(observation, context);
     },
   };
 }

@@ -141,7 +141,9 @@ export function step(session, side, policy, options = {}) {
   const observation = options.observe
     ? options.observe(session, side)
     : observe(session, side);
-  const decision = policy.decide(observation);
+  // Las políticas con búsqueda necesitan simular sobre la sesión; el resto
+  // ignora el contexto.
+  const decision = policy.decide(observation, { session });
   const result = applyDecision(session, side, decision, options);
   return { observation, decision, ...result };
 }
