@@ -14,7 +14,7 @@
 
 import { ACTION, describeAction } from './actions.js';
 import { observe } from './observation.js';
-import { SIDE, enterOrder } from '../engine/index.js';
+import { SIDE } from '../engine/index.js';
 
 const SIDES = new Set([SIDE.FRENCH, SIDE.SPANISH]);
 
@@ -40,13 +40,10 @@ export function applyAction(session, side, a) {
       return session.playCard(side, a.cardId, a.target ?? {});
     case ACTION.ACTIVATE_VICTORY:
       return session.activateSpanishVictory(side, a.cardIds);
-    case ACTION.ADD_DRAFT: {
-      // `LocalSession.addDraft` convierte el origen con `Number()` y no puede
-      // representar una entrada de reservas (`from: null`). La orden de
-      // entrada se construye con el helper del motor y se valida igual.
-      if (a.from == null) return addEnterDraft(session, side, a.to);
-      return session.addDraft(side, a.from, a.to, a.cubes ?? null, a.options ?? {});
-    }
+    case ACTION.ADD_DRAFT:
+      // `from: null`/`undefined` representa una entrada de reservas desde
+      // fuera de Madrid; `LocalSession.addDraft` ya la soporta (HALLAZGOS H1.1).
+      return session.addDraft(side, a.from ?? null, a.to, a.cubes ?? null, a.options ?? {});
     case ACTION.REMOVE_DRAFT:
       return session.removeDraft(side, a.index);
     case ACTION.CONFIRM:
@@ -74,28 +71,6 @@ export function applyAction(session, side, a) {
     default:
       throw new Error(`Acción no soportada por el driver: ${a.type}`);
   }
-}
-
-/**
- * Añade al borrador una orden de entrada de reservas (origen fuera de Madrid).
- * Replica la validación y el alta de `addDraft` sin pasar por `Number(null)`.
- */
-function addEnterDraft(session, side, gate) {
-  const game = session.game;
-  if (game.state.phase !== 'orders') throw new Error('Las órdenes ya no están abiertas');
-  if (session.confirmed?.[side]) throw new Error('Este paquete ya está confirmado');
-  const draft = enterOrder(gate);
-  // Validar contra el paquete ya escrito, sin publicar el borrador.
-  const current = game.state.orders[side];
-  game.state.orders[side] = [];
-  try {
-    for (const existing of session.drafts[side]) game.addOrder(side, existing);
-    game.addOrder(side, draft);
-  } finally {
-    game.state.orders[side] = current;
-  }
-  session.drafts[side].push(draft);
-  return session.privateModel(side);
 }
 
 /**

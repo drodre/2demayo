@@ -1,4 +1,4 @@
-import { Game, SIDE, PHASE, order, CARDS } from '../engine/index.js';
+import { Game, SIDE, PHASE, order, enterOrder, CARDS } from '../engine/index.js';
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const otherSide = (side) => side === SIDE.FRENCH ? SIDE.SPANISH : SIDE.FRENCH;
@@ -100,9 +100,13 @@ export class LocalSession {
 
   addDraft(side, from, to, cubes = null, options = {}) {
     if (this.game.state.phase !== PHASE.ORDERS) throw new Error('Las órdenes ya no están abiertas');
-    const parsedFrom = Number(from);
+    // Una orden de ENTRADA de reservas tiene origen fuera de Madrid y se
+    // representa con `from: null` (ver `enterOrder`). Sin este caso explícito,
+    // `Number(null)` la convertía en el área 0 y el motor la rechazaba: no
+    // había forma de escribir una entrada desde la API pública.
+    const isEnter = from === null || from === undefined || from === '';
     const parsedTo = Number(to);
-    const candidate = order(parsedFrom, parsedTo, cubes, options);
+    const candidate = isEnter ? enterOrder(parsedTo) : order(Number(from), parsedTo, cubes, options);
     // Validar mediante una copia temporal del paquete, sin publicar el borrador.
     const current = this.game.state.orders[side];
     this.game.state.orders[side] = [];

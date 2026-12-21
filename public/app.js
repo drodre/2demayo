@@ -1,5 +1,7 @@
 import { LocalSession, SIDE, PHASE } from '/src/web/game-session.js';
-import { AREA_IDS, neighbors, CARDS } from '/src/engine/index.js';
+import {
+  AREA_IDS, neighbors, CARDS, GATE_AREAS, RESERVES_ENTER_TURN,
+} from '/src/engine/index.js';
 import { physicalInstructions } from '/src/web/physical-instructions.js';
 import { bindRuizButtons } from '/src/web/ui-bindings.js';
 
@@ -8,6 +10,8 @@ const session = new LocalSession({ seed: 2 });
 let activeSide = SIDE.SPANISH;
 let selectedFrom = '';
 let error = '';
+// Modo «entrar desde fuera de Madrid»: la orden usa origen `null`.
+let enterMode = false;
 
 const sideName = (s) => s === SIDE.SPANISH ? 'España' : 'Francia';
 const phaseName = (p) => ({ orders: 'Órdenes', movement: 'Movimiento', resolution: 'Resolución', game_over: 'Fin de partida' }[p] ?? p);
@@ -97,6 +101,17 @@ function pendingControls(own, state) {
   return `<section class="pending"><b>Decisión pendiente: ${pending.type === 'tiesto' ? 'Un tiesto mata al hijo del General Legrand' : 'Desorden'}</b><select id="pending-order">${options}</select><button id="resolve-pending">Resolver elección</button></section>`;
 }
 
+/**
+ * ¿Puede este bando entrar reservas desde fuera de Madrid ahora?
+ * Reglas del motor: solo Francia, desde el turno 3 y por las puertas.
+ * La validación definitiva (reservas restantes) la hace el propio motor.
+ */
+function canEnterFromReserves(pub, state, side) {
+  if (side !== SIDE.FRENCH) return false;
+  if (pub.turn < RESERVES_ENTER_TURN) return false;
+  return GATE_AREAS.some((gate) => (state.reserves?.gates?.[gate] ?? 0) > 0);
+}
+
 function privateView(own, pub, state) {
   if (pub.phase === PHASE.PREPARATION) {
     if (!pub.startingCardsDone) return `<div class="handoff"><h3>Preparación del turno ${pub.turn}</h3><p>Elige en esta pantalla la carta inicial francesa. ${cardName('artilleria')} no se juega automáticamente: la elección y su efecto deben coincidir con el tablero físico.</p><div class="actions"><button data-start-card="artilleria" class="primary">Elegir ${cardName('artilleria')}</button><button data-start-card="murat">Elegir ${cardName('murat')}</button></div>${cardControls(own, pub, state)}</div>`;
@@ -128,8 +143,13 @@ function privateView(own, pub, state) {
     ${cardControls(own, pub, state)}
     <p class="privacy">La otra persona no ve este borrador durante el relevo.</p>
     <p>Cartas en tu mano: ${own.hand.length ? own.hand.map((cardId) => esc(cardName(cardId))).join(', ') : 'ninguna'}</p>
-    <label>Origen <select id="from"><option value="">elige un área</option>${AREA_IDS.filter((a) => state.board[a][activeSide] > 0).map((a) => `<option value="${a}">${a} (${state.board[a][activeSide]} cubos)</option>`).join('')}</select></label>
-    <label>Destino <select id="to"><option value="">elige destino</option>${(selectedFrom ? neighbors(Number(selectedFrom)) : AREA_IDS).map((a) => `<option value="${a}">${a}</option>`).join('')}</select></label>
+    ${canEnterFromReserves(pub, state, activeSide) ? `<label><input id="enter-from-outside" type="checkbox" ${enterMode ? 'checked' : ''}> Entrar desde fuera de Madrid (reservas)</label>` : ''}
+    <label>Origen ${enterMode && canEnterFromReserves(pub, state, activeSide)
+      ? '<span class="hint">fuera de Madrid</span>'
+      : `<select id="from"><option value="">elige un área</option>${AREA_IDS.filter((a) => state.board[a][activeSide] > 0).map((a) => `<option value="${a}">${a} (${state.board[a][activeSide]} cubos)</option>`).join('')}</select>`}</label>
+    <label>Destino <select id="to"><option value="">elige destino</option>${(enterMode && canEnterFromReserves(pub, state, activeSide)
+      ? [1, 6, 16, 20]
+      : (selectedFrom ? neighbors(Number(selectedFrom)) : AREA_IDS)).map((a) => `<option value="${a}">${a}</option>`).join('')}</select></label>
     ${own.turbaActive && activeSide === SIDE.SPANISH ? '<label>Cubos (Turba; deja vacío para mover el grupo completo) <input id="cubes" type="number" min="1" step="1" placeholder="grupo completo"></label>' : ''}
     ${activeSide === SIDE.FRENCH && own.hand.includes('murat') ? '<label><input id="condition-murat" type="checkbox"> Condicionar esta orden a Mariscal Murat</label>' : ''}
     ${activeSide === SIDE.FRENCH && own.hand.includes('caballeria') ? '<label>Ruta C: intermedia <select id="via"><option value="">sin Caballería</option><option value="14">14</option><option value="15">15</option><option value="16">16</option></select></label>' : ''}
@@ -185,7 +205,8 @@ function bind() {
     else session.chooseDisorderOrder(activeSide, id);
   }));
   document.querySelector('#ack-preparation')?.addEventListener('click', () => run(() => session.acknowledgePreparation(activeSide)));
-  document.querySelector('#add')?.addEventListener('click', () => run(() => { const to = document.querySelector('#to').value; if (!selectedFrom || !to) throw new Error('Elige origen y destino'); const cubesInput = document.querySelector('#cubes'); const cubes = cubesInput?.value === '' || !cubesInput ? null : Number(cubesInput.value); if (cubes != null && (!Number.isInteger(cubes) || cubes < 1)) throw new Error('El número de cubos debe ser un entero ≥ 1'); const via = document.querySelector('#via')?.value; const options = via ? { cavalry: true, via: Number(via), conditionedOn: 'caballeria' } : (document.querySelector('#condition-murat')?.checked ? { conditionedOn: 'murat' } : {}); session.addDraft(activeSide, selectedFrom, to, cubes, options); selectedFrom = ''; }));
+  document.querySelector('#enter-from-outside')?.addEventListener('change', (event) => { enterMode = event.currentTarget.checked; selectedFrom = ''; render(); });
+  document.querySelector('#add')?.addEventListener('click', () => run(() => { const to = document.querySelector('#to').value; if (enterMode) { if (!to) throw new Error('Elige una puerta de entrada'); session.addDraft(activeSide, null, to); enterMode = false; render(); return; } if (!selectedFrom || !to) throw new Error('Elige origen y destino'); const cubesInput = document.querySelector('#cubes'); const cubes = cubesInput?.value === '' || !cubesInput ? null : Number(cubesInput.value); if (cubes != null && (!Number.isInteger(cubes) || cubes < 1)) throw new Error('El número de cubos debe ser un entero ≥ 1'); const via = document.querySelector('#via')?.value; const options = via ? { cavalry: true, via: Number(via), conditionedOn: 'caballeria' } : (document.querySelector('#condition-murat')?.checked ? { conditionedOn: 'murat' } : {}); session.addDraft(activeSide, selectedFrom, to, cubes, options); selectedFrom = ''; }));
   document.querySelectorAll('[data-remove]').forEach((b) => b.onclick = () => run(() => session.removeDraft(activeSide, Number(b.dataset.remove))));
   document.querySelector('#confirm')?.addEventListener('click', () => run(() => session.confirm(activeSide)));
   document.querySelector('#pass')?.addEventListener('click', () => run(() => session.pass(activeSide)));

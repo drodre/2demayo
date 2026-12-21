@@ -19,7 +19,7 @@ bots (`src/bots/`).
 
 | ID | Hallazgo | Alcance | Riesgo | Corregido |
 |---|---|---|---|---|
-| `H1.1` | `addDraft()` no puede crear órdenes de entrada de reservas | `src/web/` | Alto (bloquea a la UI) | No |
+| `H1.1` | `addDraft()` no puede crear órdenes de entrada de reservas | `src/web/` | Alto (bloquea a la UI) | **Sí** |
 | `H1.2` | `commitFrenchAllocations()` no invalida asignaciones obsoletas | `src/web/` | Medio | No |
 | `H0.1` | `movementExecuted` / `resolutionApplied` no son observables | `src/web/` | Medio | No |
 | `E2.3` | `tropas_elite` acepta zonas sin contienda | `src/engine/` | Bajo | No |
@@ -34,7 +34,17 @@ bots (`src/bots/`).
 
 ## A. Sesión web (`src/web/game-session.js`)
 
-### `H1.1` — `addDraft()` no puede crear órdenes de entrada de reservas
+### `H1.1` — `addDraft()` no puede crear órdenes de entrada de reservas  *(CORREGIDO)*
+
+> **Corregido en la rama `fix/entradas-reserva`.** `addDraft` acepta ahora
+> `from: null` / `undefined` / `''` y construye la orden con `enterOrder()`.
+> La UI incluye el control «Entrar desde fuera de Madrid (reservas)», visible
+> solo para Francia, desde el turno 3, por las puertas y si quedan reservas.
+> El driver de bots ya no duplica la validación (`addEnterDraft` eliminado).
+> 16 pruebas nuevas en `test/entradas-reserva.test.js`, incluida la que evalúa
+> el helper real de `public/app.js` y la que recorre
+> escribir → confirmar → revelar → ejecutar comprobando el consumo de reserva.
+> Se deja el texto original debajo como registro.
 
 **Dónde:** `addDraft(side, from, to, cubes, options)`, línea ~101.
 
@@ -319,10 +329,12 @@ descrito en cada entrada.
 
 ## F. Orden sugerido de trabajo
 
-1. **`H1.1`** — sin entradas de reserva, la partida no se puede jugar completa
-   ni por la UI ni por la API. Es el único bloqueante funcional de la lista.
-2. **`B2.2` + `P1.1`** juntos: sin saber si Francia *puede* ganar, mejorar el
-   evaluador no tiene un criterio de éxito medible.
+1. ~~**`H1.1`**~~ — **hecho** (rama `fix/entradas-reserva`). Ya no hay
+   bloqueante funcional: la partida se puede jugar completa por la UI.
+2. **`B2.2` + `P1.1`** juntos: `B2.2` quedó resuelto en lo esencial por el
+   Hito 3 (el problema no era el evaluador), pero **`P1.1` sigue abierto**:
+   `smart` mejora a ambos bandos y en `smart vs smart` gana España. Sin
+   determinar si es legítimo o un desequilibrio.
 3. **`H0.1`** — desbloquea UI más precisa y elimina una inferencia de los bots.
 4. **`H1.2`**, **`E2.3`**, **`D3.1`** — higiene y consistencia, sin impacto
    bloqueante.
