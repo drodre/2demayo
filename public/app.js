@@ -164,6 +164,15 @@ function botPanel() {
   </section>`;
 }
 
+/** Explica quién ha aceptado ya la corrección bilateral. */
+function botAcceptedHint(recovery) {
+  if (!recovery) return '';
+  const parts = [];
+  if (recovery.requested.french) parts.push(bots.isBot(SIDE.FRENCH) ? 'Francia (bot) ya aceptó' : 'Francia ya aceptó');
+  if (recovery.requested.spanish) parts.push(bots.isBot(SIDE.SPANISH) ? 'España (bot) ya aceptó' : 'España ya aceptó');
+  return parts.length ? `${parts.join(' · ')}.` : '';
+}
+
 function privateView(own, pub, state) {
   if (pub.phase === PHASE.PREPARATION) {
     if (!pub.startingCardsDone) {
@@ -224,7 +233,7 @@ function privateView(own, pub, state) {
     const cards = cardControls(own, pub, state);
     const pending = pendingControls(own, state);
     if (state.movementExecuted) return `${cards}<h3>Instrucciones para el tablero físico</h3><p class="instruction">El motor ya calculó el Movimiento. Traslada ahora los cubos según estos cambios y verifica la mesa pública:</p><ul>${physicalInstructions(state.log, state.turn, PHASE.MOVEMENT).map((l) => `<li>${esc(l.msg)}</li>`).join('')}</ul>${pub.movementRecovery ? `<p class="error">Movimiento rechazado: ${esc(pub.movementRecovery.reason)}</p><button id="request-correction">Solicitar corrección bilateral</button>` : ''}<button id="ack-movement" class="primary">Confirmar sincronización del Movimiento</button>`;
-    return `${cards}${pending}${pub.movementRecovery ? `<section class="pending"><b>Movimiento rechazado:</b> ${esc(pub.movementRecovery.reason)}<p>Las órdenes ya reveladas no se cambian unilateralmente. Ambos bandos deben aceptar volver a Órdenes.</p><button id="request-correction">${pub.movementRecovery.requested[activeSide] ? 'Corrección solicitada' : 'Solicitar corrección bilateral'}</button></section>` : ''}<h3>Paquetes revelados</h3><div class="revealed"><b>España</b>${orders.spanish.length ? orders.spanish.map((o) => `<div>${orderText(o)}</div>`).join('') : '<div>pasa</div>'}<b>Francia</b>${orders.french.length ? orders.french.map((o, i) => `<div>${orderText(o)} <label class="inline">cubos <input data-alloc="${i}" type="number" min="1" value="${o.enter ? 1 : state.board[o.from].french}"></label></div>`).join('') : '<div>pasa</div>'}</div>
+    return `${cards}${pending}${pub.movementRecovery ? `<section class="pending"><b>Movimiento rechazado:</b> ${esc(pub.movementRecovery.reason)}<p>Las órdenes ya reveladas no se cambian unilateralmente. Ambos bandos deben aceptar volver a Órdenes.</p><button id="request-correction">${pub.movementRecovery.requested[activeSide] ? 'Corrección solicitada' : 'Solicitar corrección bilateral'}</button><p class="hint">${botAcceptedHint(pub.movementRecovery)}</p></section>` : ''}<h3>Paquetes revelados</h3><div class="revealed"><b>España</b>${orders.spanish.length ? orders.spanish.map((o) => `<div>${orderText(o)}</div>`).join('') : '<div>pasa</div>'}<b>Francia</b>${orders.french.length ? orders.french.map((o, i) => `<div>${orderText(o)} <label class="inline">cubos <input data-alloc="${i}" type="number" min="1" value="${o.enter ? 1 : state.board[o.from].french}"></label></div>`).join('') : '<div>pasa</div>'}</div>
       <p class="instruction">Francia decide manualmente cuántos cubos compromete en cada orden. La propuesta inicial usa el grupo completo; corrígela si procede.</p>
       <button id="confirm-movement" class="primary">${own.movementConfirmed ? 'Movimiento confirmado' : 'Confirmar cartas y abrir Movimiento'}</button>`;
   }
@@ -296,7 +305,12 @@ function bind() {
     if (activeSide === SIDE.FRENCH) session.commitFrenchAllocations(allocations);
     session.confirmMovement(activeSide);
   }));
-  document.querySelector('#request-correction')?.addEventListener('click', () => run(() => session.requestMovementCorrection(activeSide)));
+  document.querySelector('#request-correction')?.addEventListener('click', () => run(() => {
+    // La persona pide la corrección; los bandos con bot la aceptan solos, de
+    // forma que un Movimiento rechazado nunca deja la partida bloqueada.
+    if (!session.movementRecovery?.requested[activeSide]) session.requestMovementCorrection(activeSide);
+    bots.acceptCorrection();
+  }));
   document.querySelector('#ack-movement')?.addEventListener('click', () => run(() => session.acknowledgePhysicalMovement()));
   document.querySelector('#confirm-resolution')?.addEventListener('click', () => run(() => session.confirmResolution(activeSide)));
   document.querySelector('#ack-resolution')?.addEventListener('click', () => run(() => session.acknowledgePhysicalResolution()));

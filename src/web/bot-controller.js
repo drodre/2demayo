@@ -71,6 +71,33 @@ export function createBotController(session, options = {}) {
       return !controller.bothBots();
     },
     /**
+     * Resuelve un Movimiento rechazado.
+     *
+     * Un bot puede aceptar la corrección bilateral por sí solo: no descubre
+     * información nueva (las órdenes ya estaban reveladas) y evita dejar la
+     * partida bloqueada esperando algo que no va a ocurrir. Si SOLO hay una
+     * persona y los dos bandos deben aceptar, la persona sigue teniendo que
+     * pedirlo desde la interfaz.
+     *
+     * @returns {boolean} true si la sesión reabrió Órdenes.
+     */
+    acceptCorrection() {
+      if (!session.movementRecovery) return false;
+      let changed = false;
+      for (const side of [SIDE.FRENCH, SIDE.SPANISH]) {
+        if (!controller.isBot(side)) continue;
+        if (session.movementRecovery.requested[side]) continue;
+        try {
+          session.requestMovementCorrection(side);
+          changed = true;
+        } catch {
+          return changed;
+        }
+        if (!session.movementRecovery) break; // ya se reabrió Órdenes
+      }
+      return changed;
+    },
+    /**
      * Ejecuta tantos pasos como pueda, alternando bandos.
      * Solo actúa por los bandos con bot.
      *
@@ -95,6 +122,14 @@ export function createBotController(session, options = {}) {
             onAction: (who, _action, description) => actions.push({ side: who, description }),
           });
           if (result.error) {
+            // Movimiento rechazado: si hay bots implicados, aceptan la
+            // corrección bilateral por sí solos y la partida continúa.
+            if (session.movementRecovery && controller.acceptCorrection()) {
+              actions.push({ side, description: 'corrección bilateral de órdenes' });
+              progressed = true;
+              steps += 1;
+              break;
+            }
             return { steps, stopped: 'error', error: result.error, actions };
           }
           if (result.applied.length > 0) {

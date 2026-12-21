@@ -76,6 +76,18 @@ export function smartPolicy({
 // ------------------------------------------------------------
 function ordersDecision(observation, session, { depth, budgetMs, weights }) {
   if (observation.ownConfirmed) return null;
+  // Tras una corrección bilateral el borrador vuelve con las órdenes del
+  // intento rechazado. Hay que RETIRARLAS antes de proponer otras, o el cupo
+  // francés y la regla de no dividir chocan con las ya presentes.
+  const existing = observation.ownDraft ?? [];
+  if (existing.length > 0) {
+    const removals = existing.map((_, index) => action(ACTION.REMOVE_DRAFT, { index })).reverse();
+    return [...removals, ...proposeOrders(observation, session, { depth, budgetMs, weights })];
+  }
+  return proposeOrders(observation, session, { depth, budgetMs, weights });
+}
+
+function proposeOrders(observation, session, { depth, budgetMs, weights }) {
   const maxOrders = observation.side === 'spanish' ? 1 : 2;
   const plan = planOrders(session, {
     side: observation.side,

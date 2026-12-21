@@ -69,33 +69,27 @@ function deriveTiming(pub, priv) {
       resolutionApplied: false,
     };
   }
+  // `movementExecuted` y `resolutionApplied` son públicos desde HALLAZGOS
+  // H0.1, así que ya no hay que inferirlos. Si una sesión antigua no los
+  // publica (undefined), se conserva la inferencia anterior.
+  const hasPublicFlags = typeof pub.movementExecuted === 'boolean';
+  const executed = hasPublicFlags ? pub.movementExecuted : (priv.resolutionPhysicalAcknowledged === true);
+  const applied = typeof pub.resolutionApplied === 'boolean' ? pub.resolutionApplied : (priv.resolutionPhysicalAcknowledged === true);
+
   if (phase === PHASE.MOVEMENT) {
-    // La sincronización física del Movimiento solo puede confirmarse DESPUÉS
-    // de ejecutar, así que es un indicio inequívoco hacia adelante.
-    if (priv.resolutionPhysicalAcknowledged === true) {
-      return {
-        movementState: MOVEMENT_STATE.EXECUTED,
-        resolutionState: RESOLUTION_STATE.NOT_STARTED,
-        movementExecuted: true,
-        resolutionApplied: false,
-      };
-    }
-    // Sin ese indicio no hay forma pública de saber si ya se ejecutó.
     return {
-      movementState: MOVEMENT_UNCERTAIN,
+      movementState: executed ? MOVEMENT_STATE.EXECUTED : MOVEMENT_UNCERTAIN,
       resolutionState: RESOLUTION_STATE.NOT_STARTED,
-      movementExecuted: null,
+      movementExecuted: hasPublicFlags ? executed : null,
       resolutionApplied: false,
     };
   }
   if (phase === PHASE.RESOLUTION) {
     return {
       movementState: MOVEMENT_STATE.EXECUTED,
-      resolutionState: priv.resolutionPhysicalAcknowledged === true
-        ? RESOLUTION_STATE.APPLIED
-        : RESOLUTION_STATE.AWAITING_CARDS,
+      resolutionState: applied ? RESOLUTION_STATE.APPLIED : RESOLUTION_STATE.AWAITING_CARDS,
       movementExecuted: true,
-      resolutionApplied: priv.resolutionPhysicalAcknowledged === true,
+      resolutionApplied: applied,
     };
   }
   return {

@@ -42,6 +42,11 @@ export class LocalSession {
       board: clone(s.board),
       contestedAreas: this.game.contestedAreas(),
       movementRevealed: s.phase === PHASE.MOVEMENT || s.phase === PHASE.RESOLUTION || s.phase === PHASE.GAME_OVER,
+      // Hechos de mesa, no información oculta: permiten a la UI deshabilitar
+      // botones con precisión y evitan que los bots tengan que inferirlos
+      // (HALLAZGOS H0.1).
+      movementExecuted: Boolean(s.movementExecuted),
+      resolutionApplied: Boolean(s.resolutionApplied),
       winner: s.winner,
       startingCardsDone: s.startingCardsDone,
       startingCardsAcknowledged: this.startingCardsAcknowledged,

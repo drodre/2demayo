@@ -20,14 +20,14 @@ bots (`src/bots/`).
 | ID | Hallazgo | Alcance | Riesgo | Corregido |
 |---|---|---|---|---|
 | `H1.1` | `addDraft()` no puede crear órdenes de entrada de reservas | `src/web/` | Alto (bloquea a la UI) | **Sí** |
-| `H1.2` | `commitFrenchAllocations()` no invalida asignaciones obsoletas | `src/web/` | Medio | No |
-| `H0.1` | `movementExecuted` / `resolutionApplied` no son observables | `src/web/` | Medio | No |
-| `E2.3` | `tropas_elite` acepta zonas sin contienda | `src/engine/` | Bajo | No |
+| `H1.2` | `commitFrenchAllocations()` no invalida asignaciones obsoletas | `src/engine/` | Medio | **Sí** |
+| `H0.1` | `movementExecuted` / `resolutionApplied` no son observables | `src/web/` | Medio | **Sí** |
+| `E2.3` | `tropas_elite` acepta zonas sin contienda | `src/engine/` | Bajo | **Sí** |
 | `B0.1` | `guarded()` descartaba el contexto de la política | `src/bots/` | Alto (silencioso) | **Sí** |
 | `B2.1` | `candidateOrders()` generaba órdenes españolas duplicadas | `src/bots/` | Alto | **Sí** |
 | `B2.2` | El evaluador puntúa el estado, no el progreso | `src/bots/` | Alto (decisión de diseño) | No |
 | `B2.3` | El castigo por puerta vacía no crece con el turno en la práctica | `src/bots/` | Medio | No |
-| `B4.1` | El bot no gestiona la corrección bilateral ni el rechazo de Movimiento | `src/web/` | Medio | No |
+| `B4.1` | El bot no gestiona la corrección bilateral ni el rechazo de Movimiento | `src/web/` | Medio | **Sí** |
 | `P1.1` | España está estructuralmente favorecida | Diseño | Medio | No |
 | `D3.1` | Fórmula de bajas sigue siendo una hipótesis | `src/engine/` | Medio | No |
 
@@ -80,7 +80,16 @@ ejecutarse y consumir la reserva de la puerta, igual que en
 
 ---
 
-### `H1.2` — `commitFrenchAllocations()` no invalida asignaciones obsoletas
+### `H1.2` — `commitFrenchAllocations()` no invalida asignaciones obsoletas  *(CORREGIDO)*
+
+> **Corregido.** Ahora, al jugar una carta en Movimiento, se compara el número
+> de cubos franceses de los orígenes ya asignados; si cambió, las asignaciones
+> se descartan con un aviso claro («Asignaciones francesas descartadas: …»).
+> Se comparan cubos **a propósito**: una primera versión las invalidaba
+> siempre y rompió el flujo de cancelaciones, que remapea por `orderId` (5
+> tests del motor en rojo). Verificado ahora que reclutar en un origen asignado
+> las descarta, reclutar en otro las conserva y una cancelación también.
+
 
 **Dónde:** `commitFrenchAllocations()` (línea ~288) y
 `Game.commitFrenchAllocations()`.
@@ -106,7 +115,14 @@ en `DEVELOPMENT.md` sería suficiente si se opta por no tocar el motor.
 
 ---
 
-### `H0.1` — `movementExecuted` y `resolutionApplied` no son observables
+### `H0.1` — `movementExecuted` y `resolutionApplied` no son observables  *(CORREGIDO)*
+
+> **Corregido.** `publicModel()` publica ambos como booleanos. La observación
+> de los bots los usa directamente y solo mantiene la inferencia como respaldo
+> para sesiones antiguas. «Movimiento abierto» y «Movimiento ya ejecutado» ya
+> no son estados públicos idénticos; dos tests que documentaban la ambigüedad
+> se actualizaron para afirmar el comportamiento nuevo.
+
 
 **Dónde:** `publicModel()` y `privateModel(side)`.
 
@@ -133,7 +149,13 @@ pero la UI no puede deshabilitar botones con precisión en ese tramo.
 
 ## B. Motor (`src/engine/`)
 
-### `E2.3` — `tropas_elite` acepta zonas sin contienda
+### `E2.3` — `tropas_elite` acepta zonas sin contienda  *(CORREGIDO)*
+
+> **Corregido.** `tropas_elite` exige ahora contienda, igual que
+> `fuego_cerrado`. Una carta rechazada no se consume. Dos tests de bots se
+> apoyaban en el comportamiento anterior (jugaban el bonus fuera de contienda)
+> y se ajustaron.
+
 
 **Dónde:** `#validateCardTarget`, rama `resolution_strength_bonus`.
 
@@ -283,7 +305,16 @@ es que los bots juegan mal.
 
 ## D. Integración web
 
-### `B4.1` — El bot no gestiona la corrección bilateral ni el rechazo de Movimiento
+### `B4.1` — El bot no gestiona la corrección bilateral ni el rechazo de Movimiento  *(CORREGIDO)*
+
+> **Corregido.** `createBotController().acceptCorrection()` hace que los bandos
+> con bot acepten la corrección por sí solos. En bot vs bot la partida continúa
+> sin intervención; con una persona, el bot acepta y la sesión espera a que la
+> persona pulse «Solicitar corrección bilateral», que a su vez hace aceptar al
+> bot. La interfaz muestra quién ha aceptado ya (`botAcceptedHint`).
+> Al reabrirse Órdenes, `smart` retira primero su borrador restaurado antes de
+> proponer otro paquete: sin eso chocaba con el cupo francés.
+
 
 **Dónde:** `src/web/bot-controller.js`, `run()`.
 
@@ -356,15 +387,21 @@ descrito en cada entrada.
 
 ## G. Orden sugerido de trabajo
 
-1. ~~**`H1.1`**~~ — **hecho** (rama `fix/entradas-reserva`). Ya no hay
-   bloqueante funcional: la partida se puede jugar completa por la UI.
-2. **`B2.2` + `P1.1`** juntos: `B2.2` quedó resuelto en lo esencial por el
-   Hito 3 (el problema no era el evaluador), pero **`P1.1` sigue abierto**:
-   `smart` mejora a ambos bandos y en `smart vs smart` gana España. Sin
-   determinar si es legítimo o un desequilibrio.
-3. **`H0.1`** — desbloquea UI más precisa y elimina una inferencia de los bots.
-4. **`H1.2`**, **`E2.3`**, **`D3.1`** — higiene y consistencia, sin impacto
-   bloqueante.
+**Hechos:** `H1.1`, `H1.2`, `H0.1`, `E2.3`, `B0.1`, `B2.1`, `B4.1`
+(7 de 11, todos los que dependían solo de código).
+
+**Quedan abiertos**, y ninguno se puede cerrar escribiendo código:
+
+1. **`P1.1`** (España favorecida) — requiere una partida manual contra el
+   tablero físico para saber si es el juego o los bots. `smart` mejora a ambos
+   bandos y en `smart vs smart` gana España, así que no es solo una política
+   floja.
+2. **`D3.1`** (fórmula de bajas) — requiere el reglamento físico o el vídeo de
+   BGG. Es una hipótesis aceptada en `DEVELOPMENT.md` §3 desde el principio.
+3. **`B2.2` / `B2.3`** (evaluador) — no son bugs: son decisiones de diseño con
+   efecto medido. `B2.2` quedó superado en la práctica por el Hito 3 (el
+   cuello de botella no era el evaluador), pero el ajuste fino sigue pendiente
+   y no mejora los resultados medidos.
 
 ---
 

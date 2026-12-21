@@ -338,8 +338,30 @@ export class Game {
     }
     // Validar antes de retirar la carta: un objetivo inválido no la consume.
     const validatedTarget = this.#validateCardTarget(side, card, target);
+    // Foto de los cubos franceses de los orígenes asignados, para detectar si
+    // la carta los cambia (HALLAZGOS H1.2).
+    const allocationsBoardSnapshot = st.allocations.length > 0
+      ? Object.fromEntries(AREA_IDS.map((a) => [a, st.board[a].french]))
+      : null;
     hand.splice(idx, 1);
     this.#applyCardEffect(side, card, validatedTarget ?? target);
+    // HALLAZGOS H1.2: una carta jugada en Movimiento puede CAMBIAR EL TABLERO
+    // (reclutar cubos, reducir un grupo) y dejar obsoletas las asignaciones ya
+    // comprometidas. Las cartas de cancelación, en cambio, remapean las
+    // asignaciones por `orderId` y siguen siendo válidas: invalidar siempre
+    // rompería ese flujo. Se comparan los cubos de los orígenes asignados.
+    if (st.phase === PHASE.MOVEMENT && !st.movementExecuted && st.allocations.length > 0) {
+      const before = allocationsBoardSnapshot;
+      const stale = st.allocations.some((allocation) => {
+        const order = st.orders.french[allocation.order];
+        if (!order || order.enter || order.from == null) return false;
+        return before?.[order.from] !== st.board[order.from].french;
+      });
+      if (stale) {
+        st.allocations = [];
+        this.#log('Asignaciones francesas descartadas: la carta jugada cambia los cubos de un origen; Francia debe reasignar.');
+      }
+    }
     // Destino de la carta tras el efecto.
     if (card.persistent || cardId === 'jose_blas_molina') {
       if (!st.inPlay[side].includes(cardId)) st.inPlay[side].push(cardId);
@@ -486,6 +508,13 @@ export class Game {
     const allowedAreas = card.id === 'daoiz' ? [2, 3, 4] : AREA_IDS;
     if (!allowedAreas.includes(area)) {
       throw new Error(`${card.name}: se necesita una zona válida${card.id === 'daoiz' ? ' (2, 3 o 4)' : ''}`);
+    }
+    // HALLAZGOS E2.3: un bonus de Resolución en una zona SIN contienda no tiene
+    // efecto (la Resolución solo actúa donde hay cubos de ambos bandos) y la
+    // carta se gastaría en balde. Fuego Cerrado ya exigía contienda; ahora las
+    // dos cartas de Resolución comparten el mismo criterio.
+    if (!st.board[area] || st.board[area].french <= 0 || st.board[area].spanish <= 0) {
+      throw new Error(`${card.name}: la zona ${area} debe estar en contienda (cubos de ambos bandos)`);
     }
     const targetSide = card.id === 'daoiz' ? SIDE.SPANISH : SIDE.FRENCH;
     if (side !== targetSide) {

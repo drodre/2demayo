@@ -84,26 +84,24 @@ describe('Observación de bots', () => {
     assert.equal(after.revealedOrders.french[0].from, 6);
   });
 
-  test('la ejecución del Movimiento no es observable desde la mesa', () => {
+  test('la ejecución del Movimiento es observable desde la mesa (H0.1)', () => {
+    // Antes (HALLAZGOS H0.1) «Movimiento abierto» y «ya ejecutado» eran
+    // estados públicos idénticos. Ahora publicModel expone movementExecuted y
+    // la observación los distingue sin leer game.state.
     const session = moveToMovement(ready());
     const before = observe(session, SIDE.FRENCH);
-    // `movementExecuted` no está en ningún modelo público/privado.
-    assert.equal('movementExecuted' in session.publicModel(), false);
-    assert.equal('movementExecuted' in session.privateModel(SIDE.FRENCH), false);
-    assert.equal(before.movement.executed, null);
-    assert.equal(before.movement.state, MOVEMENT_UNCERTAIN);
+    assert.equal(session.publicModel().movementExecuted, false);
+    assert.equal(before.movement.executed, false);
 
     session.commitFrenchAllocations([{ order: 0, cubes: 2 }]);
     session.confirmMovement(SIDE.FRENCH);
     session.confirmMovement(SIDE.SPANISH);
 
-    // Tras ejecutar, los datos públicos son idénticos: no se puede distinguir.
     const after = observe(session, SIDE.FRENCH);
-    assert.equal(after.movement.state, MOVEMENT_UNCERTAIN);
-    assert.equal(after.movement.executed, null);
-    // Pero el motor sí los distingue (estado interno), y el driver debe
-    // sobrevivir a un reintento en el estado equivocado.
-    assert.equal(session.game.state.movementExecuted, true);
+    assert.equal(session.publicModel().movementExecuted, true);
+    assert.equal(after.movement.executed, true);
+    assert.equal(after.movement.state, MOVEMENT_STATE.EXECUTED);
+    // El motor sigue rechazando reasignar tras ejecutar.
     assert.throws(() => session.commitFrenchAllocations([{ order: 0, cubes: 2 }]), /antes de ejecutar/);
   });
 
@@ -327,8 +325,9 @@ describe('Política de referencia del Hito 0', () => {
     assert.equal(runner.run(session, SIDE.FRENCH, policy).error, undefined);
     assert.equal(runner.run(session, SIDE.SPANISH, policy).error, undefined);
     assert.equal(session.game.state.movementExecuted, true);
-    // La mesa aún no puede saberlo desde datos públicos: la observación lo dice.
-    assert.equal(observe(session, SIDE.FRENCH).movement.state, MOVEMENT_UNCERTAIN);
+    // Desde H0.1 la mesa SÍ puede saberlo por el modelo público.
+    assert.equal(session.publicModel().movementExecuted, true);
+    assert.equal(observe(session, SIDE.FRENCH).movement.state, MOVEMENT_STATE.EXECUTED);
   });
 
   test('firstLegalPolicy no confirma el Movimiento sin asignación previa', () => {
