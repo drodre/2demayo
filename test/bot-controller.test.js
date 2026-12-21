@@ -185,6 +185,18 @@ describe('Integración en la interfaz', () => {
     assert.match(src, /!bots\.bothBots\(\)/, 'el cambio de bando debe excluir bot vs bot');
   });
 
+  test('solo Francia ve los botones de la carta inicial (regresión)', async () => {
+    // Bug reportado jugando como España con Francia bot: la vista pedía elegir
+    // Artillería o Murat, decisión que corresponde EXCLUSIVAMENTE a Francia.
+    const src = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+    const block = src.slice(
+      src.indexOf('if (!pub.startingCardsDone)'),
+      src.indexOf('if (pub.turn === 1)'),
+    );
+    assert.match(block, /activeSide !== SIDE\.FRENCH/, 'debe comprobar el bando antes de mostrar los botones');
+    assert.match(block, /no corresponde a España/, 'debe explicar a España por qué espera');
+  });
+
   test('el servidor sirve src/ para que la UI pueda importar los bots', async () => {
     const src = await readFile(new URL('../src/web/server.js', import.meta.url), 'utf8');
     assert.match(src, /requested\.startsWith\('\/src\/'\)/);

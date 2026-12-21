@@ -166,7 +166,17 @@ function botPanel() {
 
 function privateView(own, pub, state) {
   if (pub.phase === PHASE.PREPARATION) {
-    if (!pub.startingCardsDone) return `<div class="handoff"><h3>Preparación del turno ${pub.turn}</h3><p>Elige en esta pantalla la carta inicial francesa. ${cardName('artilleria')} no se juega automáticamente: la elección y su efecto deben coincidir con el tablero físico.</p><div class="actions"><button data-start-card="artilleria" class="primary">Elegir ${cardName('artilleria')}</button><button data-start-card="murat">Elegir ${cardName('murat')}</button></div>${cardControls(own, pub, state)}</div>`;
+    if (!pub.startingCardsDone) {
+      // La carta inicial es una decisión EXCLUSIVA de Francia. España no debe
+      // ver los botones: solo espera a que Francia elija.
+      if (activeSide !== SIDE.FRENCH) {
+        const waiting = bots.isBot(SIDE.FRENCH)
+          ? 'Francia es un bot: pulsa «Jugar turnos de los bots» para que elija.'
+          : 'Espera a que Francia elija en su relevo.';
+        return `<div class="handoff"><h3>Preparación del turno 1</h3><p>La carta inicial (Artillería o Mariscal Murat) la elige <b>Francia</b>. Esta decisión no corresponde a España.</p><p class="hint">${esc(waiting)}</p></div>`;
+      }
+      return `<div class="handoff"><h3>Preparación del turno ${pub.turn}</h3><p>Elige en esta pantalla la carta inicial francesa. ${cardName('artilleria')} no se juega automáticamente: la elección y su efecto deben coincidir con el tablero físico.</p><div class="actions"><button data-start-card="artilleria" class="primary">Elegir ${cardName('artilleria')}</button><button data-start-card="murat">Elegir ${cardName('murat')}</button></div>${cardControls(own, pub, state)}</div>`;
+    }
     if (pub.turn === 1) {
       const choice = own.startingCardChoice;
       // Antes se derivaba de `cardName(state.inPlay.french.includes('artilleria') ? 'artilleria' : 'murat')`;
