@@ -10,9 +10,12 @@ import { ACTION, action } from '../actions.js';
 import { PHASE } from '../../engine/index.js';
 import { scriptedPolicy } from './scripted.js';
 import { planOrders } from '../planner.js';
-import { DEFAULT_WEIGHTS } from '../evaluator.js';
+import { DELTA_WEIGHTS } from '../evaluator.js';
 
-export function searchPolicy({ seed = 1, limit = 14, weights = DEFAULT_WEIGHTS, base = null } = {}) {
+export function searchPolicy({
+  seed = 1, limit = 14, depth = 2, budgetMs = undefined, weights = DELTA_WEIGHTS,
+  base = null,
+} = {}) {
   const fallback = base ?? scriptedPolicy({ seed });
 
   return {
@@ -32,7 +35,10 @@ export function searchPolicy({ seed = 1, limit = 14, weights = DEFAULT_WEIGHTS, 
       // España no puede dividir grupos: se limita la búsqueda a un solo
       // origen para no generar paquetes que el motor rechazaría al escribir.
       const maxOrders = observation.side === 'spanish' ? 1 : 2;
-      const plan = planOrders(session, { side: observation.side, limit, weights, maxOrders });
+      const plan = planOrders(session, {
+        side: observation.side, limit, maxOrders, depth, weights,
+        ...(budgetMs != null ? { budgetMs } : {}),
+      });
 
       if (plan.orders.length === 0) {
         // No mejora sobre pasar: se confirma lo escrito o se pasa.

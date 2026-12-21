@@ -24,6 +24,9 @@ export {
   frenchReach, cardValue,
 } from './evaluator.js';
 export { candidateOrders, candidatePackages, packageToOrders } from './legal-moves.js';
+export { adaptiveLimit, DEFAULT_BUDGET_MS } from './planner.js';
+export { progressSnapshot, deltaScore, DELTA_WEIGHTS } from './evaluator.js';
+export { arena, playOne, frenchProgressScore } from './bench.js';
 export {
   forkGame, simulatePackage, simulateResolution, defaultAllocations,
   spanishMovableFrom, frenchGates, totals,

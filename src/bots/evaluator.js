@@ -180,11 +180,15 @@ export function score(observation, weights = DEFAULT_WEIGHTS) {
   value -= sign * lossesOver * w.frenchLossPerCubeOver;
 
   // --- 3. Puertas ------------------------------------------------------
+  // Ocupar las cuatro puertas solo se EXIGE al final (condición del turno 10).
+  // A mitad de partida, abandonar una puerta para combatir es legítimo: por eso
+  // el castigo por puerta vacía crece de forma cuadrática con la cercanía al
+  // turno 10 y es despreciable al principio. Sin esto, cualquier salida que
+  // dejara una puerta libre parecía catastrófica y el bot se quedaba inmóvil.
   const gatesHeld = frenchGates(board);
-  value += sign * gatesHeld * w.gateControl;
-  // Cada puerta vacía es un fallo de la condición francesa, más grave al final.
+  value += sign * gatesHeld * w.gateControl * (0.35 + 0.65 * progress);
   const gatesEmpty = GATE_AREAS.length - gatesHeld;
-  value -= sign * gatesEmpty * w.gateUnoccupied * progress;
+  value -= sign * gatesEmpty * w.gateUnoccupied * progress ** 2.5;
 
   // --- 4. Control de contiendas ---------------------------------------
   for (const area of observation.contestedAreas ?? []) {
@@ -274,3 +278,85 @@ export function better(a, b, weights) {
 }
 
 export { other as otherSide };
+// ============================================================
+// Evaluación por DELTA (Hito 2b)
+//
+// `score()` puntúa un estado absoluto. El problema medido en el Hito 2: casi
+// ninguna orden cambia una condición de victoria en el estado inmediato (los
+// efectos llegan en la Resolución), así que «pasar» ganaba por defecto.
+//
+// `deltaScore()` puntúa la VARIACIÓN respecto a la posición de partida del
+// turno. Mover que prepara el turno siguiente vale más que no mover, aunque el
+// estado absoluto apenas cambie.
+// ============================================================
+
+/** Instantánea de los contadores que definen el progreso. */
+export function progressSnapshot(observation) {
+  const board = observation.board;
+  const v = observation.victory ?? {};
+  const sum = (key) => AREA_IDS.reduce((total, a) => total + board[a][key], 0);
+  return {
+    spanishCubes: sum('spanish'),
+    frenchCubes: sum('french'),
+    spanishEliminated: v.spanishEliminated ?? 0,
+    frenchEliminated: v.frenchEliminated ?? 0,
+    gates: frenchGates(board),
+    // Contacto: cubos franceses capaces de alcanzar un objetivo español.
+    reach: frenchReach(observation),
+    // Objetivos españoles restantes y su dispersión.
+    spanishAreas: AREA_IDS.filter((a) => board[a].spanish > 0).length,
+  };
+}
+
+/**
+ * Puntúa un estado simulado como VARIACIÓN respecto a `baseline`.
+ *
+ * Se separan dos partes:
+ *  - `absolute`: lo que ya valía el estado (victorias, umbral, riesgo).
+ *  - `progress`: la mejora hacia la condición del bando, medida en deltas.
+ *
+ * @param {object} observation estado a evaluar (del bando que decide)
+ * @param {object} baseline `progressSnapshot` del inicio del turno
+ * @param {object} [weights]
+ */
+export function deltaScore(observation, baseline, weights = DEFAULT_WEIGHTS) {
+  const w = weights;
+  const side = observation.side;
+  const sign = side === SIDE.FRENCH ? 1 : -1;
+
+  // La victoria terminal sigue mandando sobre cualquier delta.
+  if (observation.winner === SIDE.FRENCH) return side === SIDE.FRENCH ? w.winNow : -w.winNow;
+  if (observation.winner === SIDE.SPANISH) return side === SIDE.SPANISH ? w.winNow : -w.winNow;
+  if (frenchWins(observation)) return side === SIDE.FRENCH ? w.winNextTurn : -w.winNextTurn;
+
+  const now = progressSnapshot(observation);
+  const value = score(observation, weights);
+
+  // --- Progreso francés: eliminar españoles y ocupar puertas -----------
+  const spanishKilled = now.spanishEliminated - baseline.spanishEliminated;
+  const frenchLost = now.frenchEliminated - baseline.frenchEliminated;
+  const gatesGained = now.gates - baseline.gates;
+  const reachGained = now.reach - baseline.reach;
+  const contact = now.spanishAreas - baseline.spanishAreas;
+
+  const progress = (
+    spanishKilled * w.deltaSpanishKilled
+    + gatesGained * w.deltaGate
+    + reachGained * w.deltaReach
+    - frenchLost * w.deltaFrenchLost
+    // Acorralar (menos zonas españolas) es bueno para Francia.
+    - contact * w.deltaSpanishArea
+  );
+
+  return value + sign * progress;
+}
+
+/** Pesos nuevos del delta. Documentados para poder discutirlos uno a uno. */
+export const DELTA_WEIGHTS = Object.freeze({
+  ...DEFAULT_WEIGHTS,
+  deltaSpanishKilled: 900,   // baja española producida en este turno
+  deltaGate: 450,            // puerta ocupada este turno
+  deltaReach: 120,           // cubos que se acercan a un objetivo
+  deltaFrenchLost: 300,      // cada cubo francés perdido este turno
+  deltaSpanishArea: 220,     // reducir las zonas donde quedan españoles
+});

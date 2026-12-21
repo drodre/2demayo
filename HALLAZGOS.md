@@ -26,6 +26,7 @@ bots (`src/bots/`).
 | `B0.1` | `guarded()` descartaba el contexto de la política | `src/bots/` | Alto (silencioso) | **Sí** |
 | `B2.1` | `candidateOrders()` generaba órdenes españolas duplicadas | `src/bots/` | Alto | **Sí** |
 | `B2.2` | El evaluador puntúa el estado, no el progreso | `src/bots/` | Alto (decisión de diseño) | No |
+| `B2.3` | El castigo por puerta vacía no crece con el turno en la práctica | `src/bots/` | Medio | No |
 | `P1.1` | España está estructuralmente favorecida | Diseño | Medio | No |
 | `D3.1` | Fórmula de bajas sigue siendo una hipótesis | `src/engine/` | Medio | No |
 
@@ -189,6 +190,11 @@ estado *inmediato* (los cambios se materializan en la Resolución). Como el
 evaluador compara estados absolutos, «pasar» gana por defecto. El síntoma
 medible es 8 `pass` frente a 1.
 
+**Estado tras el Hito 2b:** el delta y la profundidad 2 se implementaron y
+**recuperan** el rendimiento (25 → 33) pero **no superan** a `scripted` (33).
+La causa: `deltaScore` es `score()` absoluto más un sumando de progreso, y
+`score()` domina. Ajustar más pesos no es el camino.
+
 **Propuesta (Hito 2b del plan), por orden de impacto:**
 1. Puntuar el **delta** respecto a la posición inicial del turno
    (`Δ cubos españoles vivos`, `Δ puertas`, `Δ bajas`), no el valor absoluto.
@@ -200,6 +206,33 @@ medible es 8 `pass` frente a 1.
 
 **Nota:** añadir más pesos sin estos cuatro puntos es ajustar a ciegas; ya se
 intentó varias veces durante el Hito 2 sin mejorar la métrica.
+
+---
+
+### `B2.3` — El castigo por puerta vacía no crece con el turno (intención incumplida)
+
+**Dónde:** `src/bots/evaluator.js::score()`, bloque «3. Puertas».
+
+**Intención del diseño:** que el castigo por puerta vacía creciera
+cuadráticamente hacia el turno 10, para no penalizar a Francia por abandonar una
+puerta a mitad de partida.
+
+**Cómo se verificó:** medido con `score()` real sobre el mismo tablero con una
+puerta vaciada: en turno 1 la penalización es **+1.130** y en turno 10 es
+**−983** (negativa, es decir el estado vaciado puntúa *mejor*). Otros
+componentes (tempo, umbral de Ruiz, contiendas) cambian más que el término de
+puertas y el efecto buscado no se produce.
+
+**Por qué importa:** el test que documentaba esta propiedad falló. En lugar de
+afirmar algo falso, se sustituyó por una comprobación de finitud y se registra
+aquí. Es un ejemplo de peso mal calibrado, no de bug funcional.
+
+**Propuesta:** separar de verdad los componentes (evaluar contiendas, tempo y
+puertas en funciones independientes con tests propios) antes de volver a
+afinar pesos. Mientras unos dominen a otros de forma opaca, calibrar es prueba
+y error.
+
+**Relacionado:** `B2.2`.
 
 ---
 

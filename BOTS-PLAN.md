@@ -516,3 +516,62 @@ aporta ventaja en este juego.
 Estas cuatro líneas son el trabajo del **Hito 2b**, no un ajuste cosmético: sin
 el delta y sin profundidad 2, la búsqueda seguirá por detrás de la heurística
 manual.
+
+---
+
+## 16. Estado del Hito 2b (implementado, mejora no demostrada)
+
+Rama `feat/bots-h2b`. Se añaden las cuatro piezas previstas en §15 y se
+**mide** su efecto con un banco reproducible.
+
+| Fichero | Añadido en 2b |
+|---|---|
+| `src/bots/evaluator.js` | `progressSnapshot()`, `deltaScore()`, `DELTA_WEIGHTS` |
+| `src/bots/planner.js` | Evaluación por delta, profundidad 2, `adaptiveLimit()`, presupuesto `budgetMs` |
+| `src/bots/bench.js` | **Nuevo**: banco reproducible (`playOne`, `arena`, `frenchProgressScore`) |
+| `src/bots/policies/search.js` | Propaga `depth`, `weights` y `budgetMs` |
+| `test/bots-delta.test.js` | 20 pruebas: delta, NaN, planificador 2b, banco y `search` |
+
+Verificación: `npm test` → **292 pruebas, 292 pasan** (272 previas + 20 nuevas).
+
+### Medición (Francia con cada política, 20 partidas, semillas fijas)
+
+| Política | Victorias FR | Españoles eliminados | Españoles vivos | Puertas | Bajas FR | `frenchProgressScore` |
+|---|---|---|---|---|---|---|
+| `scripted` | 0 | 4,3 | 4,2 | 4,0 | 0,0 | **33** |
+| `search` (Hito 2) | 0 | 4,0 | 4,5 | 4,0 | 0,7 | 25 |
+| `search` (2b: delta + prof. 2) | 0 | 4,3 | 4,2 | 4,0 | 0,0 | **33** |
+| `scripted` como España | — | — | — | — | — | (España gana 20/20) |
+
+**Conclusión:** el 2b **recupera** el rendimiento perdido del Hito 2 (vuelve a
+33 desde 25) pero **no supera** a `scripted`. No hay mejora demostrable.
+
+### Qué falló en el diseño del delta
+
+1. **No transformó el problema**: `deltaScore` sigue siendo `score()` absoluto
+   más un sumando de progreso. Como `score()` domina y casi ningún movimiento
+   mejora el estado inmediato, «pasar» sigue ganando en la mayoría de turnos.
+2. **Las puertas pesan más que atacar**: abandonar una puerta cuesta ~2.260
+   puntos en el turno 2, más que cualquier mejora posible. La búsqueda nunca
+   elige movimientos que expongan una puerta, y `scripted` tampoco los necesita.
+3. **Profundidad 2 apenas cambia decisiones** porque el rival (España) tiene un
+   frente limitado: su mejor respuesta suele ser la misma sin importar lo que
+   haga Francia.
+4. Medido aparte: `search` **sí juega distinto** de `scripted` (tableros finales
+   distintos en 8/8 semillas). La coincidencia es en las **métricas agregadas**,
+   no en las partidas.
+
+### Bugs reales encontrados en el 2b (corregidos)
+
+- **`deltaScore` devolvía `NaN`** en algunas posiciones. Con `NaN`, toda
+  comparación `value > best.value` es falsa y el planificador elegía "pasar"
+  siempre. Es el mismo patrón de fallo silencioso que `B0.1`. Hay prueba de
+  regresión.
+- **`searchPolicy` no propagaba `depth`/`weights`** al planificador, así que el
+  2b medía inicialmente el bot del Hito 2.
+
+### Lección para el Hito 2c
+
+Ajustar pesos no resolverá esto: hacen falta **búsqueda de más profundidad**
+(3) o un evaluador entrenado por autojuego, no más heurística manual. Ver
+`HALLAZGOS.md` `B2.2` y `B2.3`.
