@@ -1,0 +1,292 @@
+# Hallazgos pendientes de corrección
+
+Registro consolidado de todo lo detectado durante el desarrollo de `src/bots/`
+(Hitos 0–2). Cada entrada incluye **dónde** está, **cómo** se verificó, **por
+qué** importa y **qué** propone. Nada de esto está corregido salvo lo marcado
+como tal; es una lista de trabajo, no un informe de errores cerrado.
+
+Fecha: tras el commit `50b00af` (`feat/bots-h2`, fusionado en `main`).
+Estado de la suite en ese punto: `npm test` → **272/272**.
+
+**Cómo leerlo:** cada hallazgo tiene un identificador (`H1.1`, `E2.3`…) para
+poder referenciarlo en commits y mensajes. La columna «Alcance» dice si toca el
+motor (`src/engine/`), la sesión web (`src/web/`), la UI (`public/`) o solo los
+bots (`src/bots/`).
+
+---
+
+## Resumen por prioridad
+
+| ID | Hallazgo | Alcance | Riesgo | Corregido |
+|---|---|---|---|---|
+| `H1.1` | `addDraft()` no puede crear órdenes de entrada de reservas | `src/web/` | Alto (bloquea a la UI) | No |
+| `H1.2` | `commitFrenchAllocations()` no invalida asignaciones obsoletas | `src/web/` | Medio | No |
+| `H0.1` | `movementExecuted` / `resolutionApplied` no son observables | `src/web/` | Medio | No |
+| `E2.3` | `tropas_elite` acepta zonas sin contienda | `src/engine/` | Bajo | No |
+| `B0.1` | `guarded()` descartaba el contexto de la política | `src/bots/` | Alto (silencioso) | **Sí** |
+| `B2.1` | `candidateOrders()` generaba órdenes españolas duplicadas | `src/bots/` | Alto | **Sí** |
+| `B2.2` | El evaluador puntúa el estado, no el progreso | `src/bots/` | Alto (decisión de diseño) | No |
+| `P1.1` | España está estructuralmente favorecida | Diseño | Medio | No |
+| `D3.1` | Fórmula de bajas sigue siendo una hipótesis | `src/engine/` | Medio | No |
+
+---
+
+## A. Sesión web (`src/web/game-session.js`)
+
+### `H1.1` — `addDraft()` no puede crear órdenes de entrada de reservas
+
+**Dónde:** `addDraft(side, from, to, cubes, options)`, línea ~101.
+
+```js
+const parsedFrom = Number(from);   // null → 0
+```
+
+**Cómo se verificó:** `session.addDraft('french', null, 1)` lanza
+`Orden inválida (0→1): área origen 0 inexistente`. Con `undefined` lanza
+`NaN→1`.
+
+**Por qué importa:** las entradas de reservas francesas (desde el turno 3, por
+las puertas 1/6/16/20) son una mecánica central de la victoria francesa y
+**cuentan como orden**. Hoy no hay forma de crearlas desde la API pública.
+Los bots lo sortean construyendo la orden con `enterOrder()` y replicando la
+validación en `addEnterDraft()` (`src/bots/driver.js`), lo que es duplicación
+indeseada.
+
+**Verificado además:** la UI **tampoco** ofrece entradas. El `<select id="from">`
+solo lista áreas con cubos propios del bando (`<option value="">elige un área</option>`
+seguido de las áreas con cubos) y el botón `#add` exige `selectedFrom`, así que
+nunca se envía `null`. Es decir: **hoy es imposible jugar la partida completa por
+la interfaz**, aunque el motor sí lo permita.
+
+**Propuesta:** aceptar `from: null` explícitamente (orden de entrada), o añadir
+`session.addEnterDraft(side, gate)`, y un control en `public/app.js` para
+«entrar desde fuera de Madrid» cuando `turn >= 3` y el bando es Francia.
+
+**Prueba recomendada:** una orden de entrada debe escribirse, confirmarse,
+ejecutarse y consumir la reserva de la puerta, igual que en
+`test/bots-scripted.test.js` para el caso de entrada por el driver.
+
+---
+
+### `H1.2` — `commitFrenchAllocations()` no invalida asignaciones obsoletas
+
+**Dónde:** `commitFrenchAllocations()` (línea ~288) y
+`Game.commitFrenchAllocations()`.
+
+**Cómo se verificó:** jugar `ordenes_napoleon` **después** de
+`commitFrenchAllocations` es aceptado por el motor; la asignación guardada deja
+de corresponder al tablero y `executeMovement()` falla después
+(`Asignaciones francesas inválidas: origen 6: se asignan 1 cubos…`).
+
+**Por qué importa:** cualquier cliente que no sea la UI (bots, scripts,
+integraciones futuras) puede crear un estado que la interfaz nunca produce.
+El fallo es atómico y no corrompe nada, pero el diagnóstico aparece tardío y
+lejos de la causa.
+
+**Propuesta:** al mutar el tablero en fase Movimiento (reclutamiento,
+reducciones), invalidar `state.allocations` y repoblarlas con
+`defaultAllocations()`, o rechazar la carta con un mensaje que indique que hay
+que reasignar.
+
+**Nota de diseño:** los bots ya trabajan siempre en el orden
+cartas → asignación → confirmar → ejecutar, que evita el problema. Documentarlo
+en `DEVELOPMENT.md` sería suficiente si se opta por no tocar el motor.
+
+---
+
+### `H0.1` — `movementExecuted` y `resolutionApplied` no son observables
+
+**Dónde:** `publicModel()` y `privateModel(side)`.
+
+**Cómo se verificó:** ejecutar un Movimiento **sin movimientos** no escribe
+ninguna entrada pública. Tras él, `movementRecovery` es `null`,
+`movementConfirmed` vuelve a `false` en ambos bandos y `phase` sigue siendo
+`'movement'`. Sin embargo, `commitFrenchAllocations()` distingue los dos
+estados (acepta antes, rechaza después).
+
+**Por qué importa:** «Movimiento abierto» y «Movimiento ya ejecutado» son
+**estados públicos idénticos** que solo el motor distingue. La observación de
+los bots lo declara como ambigüedad
+(`movement.state = 'awaiting_cards_or_executed'`, `movement.executed = null`)
+en lugar de leer `game.state`, que sería información privilegiada.
+
+**Propuesta:** publicar `movementExecuted` y `resolutionApplied` en
+`publicModel()`. Son hechos de mesa sin información oculta, y además permiten
+eliminar la inferencia de `RESOLUTION_STATE` en `src/bots/observation.js`.
+
+**Riesgo de no corregirlo:** bajo (los bots lo toleran releyendo la sesión),
+pero la UI no puede deshabilitar botones con precisión en ese tramo.
+
+---
+
+## B. Motor (`src/engine/`)
+
+### `E2.3` — `tropas_elite` acepta zonas sin contienda
+
+**Dónde:** `#validateCardTarget`, rama `resolution_strength_bonus`.
+
+**Cómo se verificó:** `playCard('french', 'tropas_elite', { area: 7 })` con el
+área 7 sin españoles se acepta y guarda
+`{ area: 7, value: 1, cardId: 'tropas_elite' }`. La carta se gasta sin efecto
+útil. En cambio, `fuego_cerrado` **sí** valida contienda
+(`la zona 7 debe estar en contienda`).
+
+**Por qué importa:** asimetría entre dos cartas de la misma fase; permite
+malgastar una carta por error. Y el bot debe conocer la asimetría para no
+candidatear un objetivo inútil.
+
+**Propuesta:** decidir si es intencionado. Si no, exigir contienda en
+`tropas_elite` como en `fuego_cerrado`. Si se mantiene, documentar la razón en
+`CARD-CATALOG.md`.
+
+**Cuidado:** no confundir con `jose_blas_molina`, que **sí** valida (exige un
+área con grupo español, y ≤ 2 unidades). La asimetría real está entre
+`tropas_elite` (no valida nada sobre la mesa) y `fuego_cerrado` (exige
+contienda). Conviene revisar las tres para dejar un criterio común.
+
+---
+
+### `D3.1` — La fórmula de bajas sigue siendo una hipótesis
+
+**Dónde:** `DEVELOPMENT.md` §3.4; `#resolveArea()`.
+
+```js
+let removed = Math.min(Math.floor(strongerStr / weakerStr), weakerCubes);
+```
+
+**Cómo se verificó:** coherente con los ejemplos del reglamento (3v1→1, 2v1→1,
+2×→2, 3×→3) y con todos los tests existentes. **No** está confirmada contra la
+carta de reglas física.
+
+**Por qué importa:** `src/bots/evaluator.js::estimateCasualties()` la replica
+para valorar acciones sin ejecutar la Resolución. Si la fórmula real difiere,
+el bot planifica sobre una estimación incorrecta.
+
+**Propuesta:** confirmar con el reglamento o el vídeo de BGG. Al ser un punto
+único en el motor, un cambio se propaga a los tests; en los bots, hay que
+actualizar `estimateCasualties()` a la par.
+
+---
+
+## C. Bots (`src/bots/`) — defectos de diseño pendientes
+
+### `B2.2` — El evaluador puntúa el estado, no el progreso  *(el importante)*
+
+**Dónde:** `src/bots/evaluator.js::score()`.
+
+**Cómo se verificó:** 20 partidas por configuración, `search` como Francia:
+
+| Métrica | `scripted` | `search` |
+|---|---|---|
+| Españoles eliminados | **85** | 79 |
+| Españoles vivos al final | **84** | 90 |
+| Puertas controladas | **80** | 79 |
+| Veces que «pasa» en Órdenes | **1** | 8 |
+| Victorias francesas | 0/20 | 0/20 |
+
+**Causa raíz:** casi ningún movimiento cambia una condición de victoria en el
+estado *inmediato* (los cambios se materializan en la Resolución). Como el
+evaluador compara estados absolutos, «pasar» gana por defecto. El síntoma
+medible es 8 `pass` frente a 1.
+
+**Propuesta (Hito 2b del plan), por orden de impacto:**
+1. Puntuar el **delta** respecto a la posición inicial del turno
+   (`Δ cubos españoles vivos`, `Δ puertas`, `Δ bajas`), no el valor absoluto.
+2. **Profundidad 2**: mi movimiento → mejor respuesta rival estimada, para no
+   pasar cuando el rival capitaliza.
+3. `limit` adaptativo: hoy cae a 3 en posiciones con pocos candidatos.
+4. Recalibrar `spanishCubeEliminatedValue` contra `estimateCasualties`, que
+   solo modela una pasada de Resolución.
+
+**Nota:** añadir más pesos sin estos cuatro puntos es ajustar a ciegas; ya se
+intentó varias veces durante el Hito 2 sin mejorar la métrica.
+
+---
+
+### `P1.1` — España está estructuralmente favorecida en esta implementación
+
+**Cómo se verificó:** 100 % de victorias españolas en **todas** las
+configuraciones probadas (>200 partidas entre `scripted`, `search` y mixtas).
+Nunca hubo una victoria francesa.
+
+**Causa observada:** España recluta (Velarde, Soldados se escapan) y conserva
+cubos en el tablero; Francia solo puede eliminar cubos por Resolución y pierde
+el turno 10 si queda un solo español vivo. En las partidas analizadas quedan
+típicamente 4 españoles concentrados en el área 10 (donde Artillería protege a
+Francia pero la bloquea).
+
+**Por qué importa:** puede ser (a) un desequilibrio real del juego con estos
+bots, (b) una política francesa demasiado pasiva, o (c) una regla mal
+interpretada. **No está determinado cuál.**
+
+**Propuesta:** antes de tocar nada, comprobar con una partida manual contra el
+tablero físico si Francia puede ganar. Si el motor lo impide, es un bug; si no,
+es que los bots juegan mal.
+
+---
+
+## D. Ya corregidos (registro histórico, para no confundirlos)
+
+### `B0.1` — `guarded()` descartaba el contexto  *(corregido en `50b00af`)*
+
+`guarded(policy).decide(observation)` no reenviaba el segundo argumento, así
+que `searchPolicy` **nunca recibía la sesión** y delegaba en silencio en
+`scripted`. El primer benchmark del Hito 2 medía un bot que no era el
+programado. Detectado contando invocaciones con sesión: **0/22**.
+
+Arreglado propagando `context` en `fairness.js`. **Lección:** un envoltorio que
+descarta argumentos produce un fallo silencioso peor que un error.
+
+### `B2.1` — `candidateOrders()` generaba órdenes españolas duplicadas  *(corregido)*
+
+Generaba una orden por cada destino desde el mismo origen; el motor rechaza la
+segunda (`los grupos españoles no pueden dividirse…`). Ahora se conserva solo
+el mejor destino por origen.
+
+### Correcciones de conocimiento (no de código)
+
+Tres supuestos míos sobre Artillería resultaron **falsos** al compararlos con
+`resolve()` real. Quedan anotados para no repetirlos:
+
+1. La inmunidad de Artillería protege los **cubos franceses** del área 10, no
+   a los españoles.
+2. Con Francia fuerte en 10 (3+2 vs 1), **el español sí sufre 1 baja**; la
+   inmunidad no anula las bajas españolas.
+3. `floor(3/1) = 3` pero se limita a los cubos del bando débil: con 1 cubo
+   débil, la baja es 1.
+
+---
+
+## E. Cómo se verificó todo esto
+
+Comandos ejecutados en `main` en `50b00af`:
+
+```bash
+npm test                                   # 272/272
+node --test test/bots-search.test.js       # 23/23
+```
+
+Los hallazgos de sesión y motor se comprobaron con `node -e` contra instancias
+reales de `LocalSession` y `Game` (no con mocks ni suposiciones), como queda
+descrito en cada entrada.
+
+---
+
+## F. Orden sugerido de trabajo
+
+1. **`H1.1`** — sin entradas de reserva, la partida no se puede jugar completa
+   ni por la UI ni por la API. Es el único bloqueante funcional de la lista.
+2. **`B2.2` + `P1.1`** juntos: sin saber si Francia *puede* ganar, mejorar el
+   evaluador no tiene un criterio de éxito medible.
+3. **`H0.1`** — desbloquea UI más precisa y elimina una inferencia de los bots.
+4. **`H1.2`**, **`E2.3`**, **`D3.1`** — higiene y consistencia, sin impacto
+   bloqueante.
+
+---
+
+## G. Referencias
+
+- Planificación y resultados por hito: `BOTS-PLAN.md` (§11, §13, §14, §15).
+- Estado del motor y sus hipótesis: `DEVELOPMENT.md` (§3).
+- Catálogo físico de cartas: `CARD-CATALOG.md`.
+- Historial de progreso: `progreso.md`.
