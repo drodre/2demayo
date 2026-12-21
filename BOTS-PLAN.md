@@ -640,3 +640,59 @@ que ese margen es lo que convierte derrotas en victorias.
 `P1.1` sigue abierto: `smart` mejora a **ambos** bandos (España también gana
 20/20), así que la ventaja española estructural continúa sin explicar. Ver
 `HALLAZGOS.md`.
+
+---
+
+## 18. Estado del Hito 4 (implementado)
+
+Rama `feat/bots-h4`. Los bots se integran en el acompañante web.
+
+| Fichero | Añadido |
+|---|---|
+| `src/web/bot-controller.js` | **Nuevo**: `createBotController()`, `BOT_PROFILES`, `sideLabel()`. Lógica de bots sin DOM, testeable sin navegador |
+| `public/app.js` | Panel «Jugadores» con selector de bot por bando, semilla y botón de avance |
+| `test/bot-controller.test.js` | 19 pruebas: configuración, partidas, etiquetas y contrato con la UI |
+
+Verificación: `npm test` → **347 pruebas, 347 pasan** (328 previas + 19 nuevas).
+
+### Funcionalidad
+
+- **Selector por bando**: Persona / Bot listo (simula) / Bot básico, para
+  Francia y España por separado.
+- **Humano vs bot**: el bot juega su preparación, su paquete y sus
+  confirmaciones, y se detiene en cuanto toca a una persona
+  (`stopped: 'human'`). Nunca toca el borrador del bando humano (hay prueba).
+- **Bot vs bot**: completa la partida en una sola pulsación. La mesa física
+  se considera sincronizada; el aviso se muestra en el panel.
+- **Semilla fija**: la misma semilla produce exactamente la misma partida.
+
+### Privacidad
+
+La etiqueta pública es `Francia · Bot` / `España · Bot`: indica **quién** juega,
+no qué cartas tiene. La zona privada de un bando con bot **no se renderiza**
+(se sustituye por un aviso), así que ni la mano ni el borrador del bot llegan
+al DOM. Hay pruebas de ambas cosas, incluida la de que la etiqueta no contiene
+identificadores de cartas.
+
+### Bugs encontrados en el hito
+
+- **El avance de mesa iba después del corte por «sin progreso»**: tras aplicar
+  la Resolución las políticas ya no tienen acciones, así que `run()` devolvía
+  `done` y la partida se quedaba parada en el turno 1. Ahora la sincronización
+  y el `resolve()` cuentan como progreso.
+- **Bot vs bot cambiaba `activeSide` al otro bando**, que también era bot, y
+  dejaba la vista sin personas ni selector útil. Ahora solo se cambia de bando
+  si el nuevo lo juega una persona.
+
+### Limitación conocida
+
+El bot aún **no gestiona la corrección bilateral** (`requestMovementCorrection`)
+ni el arnés de rechazo de Movimiento en modo humano vs bot: si un Movimiento se
+rechaza, `run()` devuelve `stopped: 'error'` y la interfaz lo muestra. No se
+resuelve aquí porque requiere decidir la política de mesa (¿la acepta la
+persona o se reintenta sola?). Registrado en `HALLAZGOS.md` `B4.1`.
+
+### Sin verificar
+
+El aspecto visual del panel en un navegador real: en este entorno no hay DOM.
+Lo verificado es la lógica (19 pruebas) y la sintaxis de `public/app.js`.

@@ -27,6 +27,7 @@ bots (`src/bots/`).
 | `B2.1` | `candidateOrders()` generaba órdenes españolas duplicadas | `src/bots/` | Alto | **Sí** |
 | `B2.2` | El evaluador puntúa el estado, no el progreso | `src/bots/` | Alto (decisión de diseño) | No |
 | `B2.3` | El castigo por puerta vacía no crece con el turno en la práctica | `src/bots/` | Medio | No |
+| `B4.1` | El bot no gestiona la corrección bilateral ni el rechazo de Movimiento | `src/web/` | Medio | No |
 | `P1.1` | España está estructuralmente favorecida | Diseño | Medio | No |
 | `D3.1` | Fórmula de bajas sigue siendo una hipótesis | `src/engine/` | Medio | No |
 
@@ -280,7 +281,33 @@ es que los bots juegan mal.
 
 ---
 
-## D. Ya corregidos (registro histórico, para no confundirlos)
+## D. Integración web
+
+### `B4.1` — El bot no gestiona la corrección bilateral ni el rechazo de Movimiento
+
+**Dónde:** `src/web/bot-controller.js`, `run()`.
+
+**Cómo se verificó:** en humano vs bot, si un Movimiento se rechaza (p. ej.
+España contesta un origen francés), `step()` devuelve error y `run()` sale con
+`stopped: 'error'`. La sesión deja `movementRecovery` disponible, pero el
+controlador no lo usa.
+
+**Por qué importa:** la partida humana vs bot puede quedar bloqueada en un
+Movimiento rechazado sin una vía clara para continuar. En el arnés de tests
+(`src/bots/autoplay.js`) sí se resuelve, porque ahí la «mesa» decide sola; en la
+UI esa decisión es de una persona.
+
+**Propuesta:** exponer en la interfaz el estado `movementRecovery` (la sesión ya
+lo publica) y ofrecer «Solicitar corrección bilateral» a ambos bandos,
+aceptando la del bot automáticamente. Requiere decidir si el bot acepta por sí
+solo — parece razonable, porque no revela información nueva.
+
+**No corregido:** depende de una decisión de producto sobre la política de mesa,
+no solo de código.
+
+---
+
+## E. Ya corregidos (registro histórico, para no confundirlos)
 
 ### `B0.1` — `guarded()` descartaba el contexto  *(corregido en `50b00af`)*
 
@@ -312,7 +339,7 @@ Tres supuestos míos sobre Artillería resultaron **falsos** al compararlos con
 
 ---
 
-## E. Cómo se verificó todo esto
+## F. Cómo se verificó todo esto
 
 Comandos ejecutados en `main` en `50b00af`:
 
@@ -327,7 +354,7 @@ descrito en cada entrada.
 
 ---
 
-## F. Orden sugerido de trabajo
+## G. Orden sugerido de trabajo
 
 1. ~~**`H1.1`**~~ — **hecho** (rama `fix/entradas-reserva`). Ya no hay
    bloqueante funcional: la partida se puede jugar completa por la UI.
@@ -341,7 +368,7 @@ descrito en cada entrada.
 
 ---
 
-## G. Referencias
+## H. Referencias
 
 - Planificación y resultados por hito: `BOTS-PLAN.md` (§11, §13, §14, §15).
 - Estado del motor y sus hipótesis: `DEVELOPMENT.md` (§3).

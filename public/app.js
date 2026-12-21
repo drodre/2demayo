@@ -4,6 +4,9 @@ import {
 } from '/src/engine/index.js';
 import { physicalInstructions } from '/src/web/physical-instructions.js';
 import { bindRuizButtons } from '/src/web/ui-bindings.js';
+import {
+  createBotController, BOT_PROFILES, BOT_PROFILE_IDS, sideLabel,
+} from '/src/web/bot-controller.js';
 
 const app = document.querySelector('#app');
 const session = new LocalSession({ seed: 2 });
@@ -12,6 +15,11 @@ let selectedFrom = '';
 let error = '';
 // Modo «entrar desde fuera de Madrid»: la orden usa origen `null`.
 let enterMode = false;
+// Bots (Hito 4): null = lo juega una persona. Se rehace el controlador al
+// cambiar la configuración o la semilla.
+let botConfig = { seed: 2, french: null, spanish: null };
+let bots = createBotController(session, botConfig);
+let lastBotRun = null;
 
 const sideName = (s) => s === SIDE.SPANISH ? 'España' : 'Francia';
 const phaseName = (p) => ({ orders: 'Órdenes', movement: 'Movimiento', resolution: 'Resolución', game_over: 'Fin de partida' }[p] ?? p);
@@ -21,6 +29,25 @@ const orderText = (o) => o.enter ? `fuera → ${o.to}` : `${o.cubes == null ? ''
 const publicError = (message) => /carta inmediata pendiente|inmediatamente antes de (continuar|activar|denegar|otra decisión|salir|confirmar)/i.test(message)
   ? 'Hay una carta inmediata pendiente; debe jugarse inmediatamente antes de continuar'
   : message;
+
+/** Rehace el controlador de bots con la configuración actual. */
+function reconfigureBots(next = {}) {
+  botConfig = { ...botConfig, ...next };
+  bots = createBotController(session, botConfig);
+  lastBotRun = null;
+}
+
+/** Deja jugar a los bots hasta que toque a una persona (o termine). */
+function runBots() {
+  if (!bots.isBot(SIDE.FRENCH) && !bots.isBot(SIDE.SPANISH)) return;
+  try {
+    lastBotRun = bots.run();
+    if (lastBotRun.stopped === 'error') error = `Bot detenido: ${lastBotRun.error.message}`;
+  } catch (e) {
+    lastBotRun = { stopped: 'error', error: e, actions: [], steps: 0 };
+    error = publicError(e.message);
+  }
+}
 
 function render() {
   const pub = session.publicModel();
@@ -33,8 +60,9 @@ function render() {
       <article class="public panel"><h2>Mesa pública</h2><p>Iniciativa: <b>${sideName(pub.initiative)}</b> · Zonas en contienda: <b>${pub.contestedAreas.length || 'ninguna'}</b></p>
         <div class="map">${AREA_IDS.map((id) => { const c = pub.board[id]; return `<div class="area ${c.french && c.spanish ? 'contested' : ''}" data-area="${id}"><b>${id}</b><span>🔵 ${c.french}</span><span>🔴 ${c.spanish}</span></div>`; }).join('')}</div>
         <p class="note">Mapa esquemático: las áreas y movimientos válidos los decide el motor; traslada físicamente los cubos siguiendo las instrucciones.</p></article>
-      <article class="private panel"><h2>Zona privada · ${sideName(activeSide)}</h2><div class="switch"><button data-side="spanish" class="${activeSide === SIDE.SPANISH ? 'selected' : ''}">España</button><button data-side="french" class="${activeSide === SIDE.FRENCH ? 'selected' : ''}">Francia</button></div>
-        ${privateView(own, pub, s)}
+      <article class="private panel"><h2>Zona privada · ${sideLabel(activeSide, bots)}</h2><div class="switch"><button data-side="spanish" class="${activeSide === SIDE.SPANISH ? 'selected' : ''}">${sideLabel(SIDE.SPANISH, bots)}</button><button data-side="french" class="${activeSide === SIDE.FRENCH ? 'selected' : ''}">${sideLabel(SIDE.FRENCH, bots)}</button></div>
+        ${botPanel()}
+        ${bots.isBot(activeSide) ? `<p class="hint">Este bando lo juega un bot. Su mano y su paquete no se muestran.</p>` : privateView(own, pub, s)}
       </article>
     </section>
     <section class="panel log" aria-live="polite" aria-atomic="false"><h2>Información de la partida</h2><p>Partida local de dos personas: privacidad visual, no seguridad ante DevTools. Aquí se anuncian fases y eventos públicos, sin cartas privadas ni decisiones ocultas.</p><ul>${pub.log.map((l) => `<li><small>Turno ${l.turn} · ${phaseName(l.phase)}</small> ${esc(l.msg)}</li>`).join('')}</ul></section>`;
@@ -112,6 +140,30 @@ function canEnterFromReserves(pub, state, side) {
   return GATE_AREAS.some((gate) => (state.reserves?.gates?.[gate] ?? 0) > 0);
 }
 
+/**
+ * Selector de bots por bando. Es público: solo indica QUIÉN juega, nunca qué
+ * cartas tiene. La semilla permite reproducir una partida de bots.
+ */
+function botPanel() {
+  const options = (selected) => [
+    `<option value="" ${selected ? '' : 'selected'}>Persona</option>`,
+    ...BOT_PROFILE_IDS.map((id) => `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(BOT_PROFILES[id].label)}</option>`),
+  ].join('');
+  const last = lastBotRun
+    ? `<p class="hint">Bot: ${lastBotRun.steps} acciones · ${lastBotRun.stopped === 'done' ? 'al día' : lastBotRun.stopped === 'human' ? 'espera a una persona' : lastBotRun.stopped === 'limit' ? 'tope de pasos' : 'detenido'}.</p>`
+    : '';
+  const allBots = bots.bothBots();
+  return `<section class="bots">
+    <h3>Jugadores</h3>
+    <label>Francia <select id="bot-french">${options(botConfig.french)}</select></label>
+    <label>España <select id="bot-spanish">${options(botConfig.spanish)}</select></label>
+    <label>Semilla <input id="bot-seed" type="number" min="1" step="1" value="${esc(botConfig.seed)}"></label>
+    <button id="bot-run">Jugar turnos de los bots</button>
+    ${allBots ? '<p class="hint">Partida bot vs bot: la mesa física se considera sincronizada automáticamente.</p>' : ''}
+    ${last}
+  </section>`;
+}
+
 function privateView(own, pub, state) {
   if (pub.phase === PHASE.PREPARATION) {
     if (!pub.startingCardsDone) return `<div class="handoff"><h3>Preparación del turno ${pub.turn}</h3><p>Elige en esta pantalla la carta inicial francesa. ${cardName('artilleria')} no se juega automáticamente: la elección y su efecto deben coincidir con el tablero físico.</p><div class="actions"><button data-start-card="artilleria" class="primary">Elegir ${cardName('artilleria')}</button><button data-start-card="murat">Elegir ${cardName('murat')}</button></div>${cardControls(own, pub, state)}</div>`;
@@ -184,6 +236,25 @@ function bind() {
   const from = document.querySelector('#from');
   if (from) from.onchange = () => { selectedFrom = from.value; render(); document.querySelector('#from').value = selectedFrom; };
   const run = (fn) => { try { error = ''; fn(); render(); } catch (e) { error = publicError(e.message); render(); } };
+
+  // --- Configuración de bots (Hito 4) ---
+  document.querySelector('#bot-french')?.addEventListener('change', (e) => run(() => reconfigureBots({ french: e.currentTarget.value || null })));
+  document.querySelector('#bot-spanish')?.addEventListener('change', (e) => run(() => reconfigureBots({ spanish: e.currentTarget.value || null })));
+  document.querySelector('#bot-seed')?.addEventListener('change', (e) => run(() => {
+    const seed = Number(e.currentTarget.value);
+    if (!Number.isInteger(seed) || seed < 1) throw new Error('La semilla debe ser un entero ≥ 1');
+    reconfigureBots({ seed });
+  }));
+  document.querySelector('#bot-run')?.addEventListener('click', () => run(() => {
+    if (!bots.isBot(SIDE.FRENCH) && !bots.isBot(SIDE.SPANISH)) throw new Error('Elige al menos un bando con bot');
+    runBots();
+    // Si el bando activo lo juega un bot, se pasa a uno que juegue una persona.
+    // Con bot vs bot no hay ninguno: se deja el bando actual para que el
+    // selector siga visible y se pueda cambiar la configuración.
+    if (bots.isBot(activeSide) && !bots.bothBots()) {
+      activeSide = bots.isBot(SIDE.FRENCH) ? SIDE.SPANISH : SIDE.FRENCH;
+    }
+  }));
   document.querySelectorAll('[data-start-card]').forEach((b) => b.addEventListener('click', () => run(() => session.setupStartingCards(b.dataset.startCard))));
   document.querySelector('#ack-starting-cards')?.addEventListener('click', () => run(() => session.acknowledgeStartingCards()));
   document.querySelector('#draw')?.addEventListener('click', () => run(() => session.draw(activeSide)));
