@@ -319,6 +319,24 @@ se rechaza explícitamente. No se repiten ni se omiten órdenes de forma
 silenciosa. Las cargas actuales conservan el valor explícito, incluidos los
 bonus de Resolución.
 
+## 6b. Bots en el acompañante web
+
+Los bots viven en `src/bots/` (lógica y políticas) y `src/web/bot-controller.js`
+(integración con la UI). Su documentación completa está en `BOTS-PLAN.md`.
+
+Lo esencial:
+
+- **Privacidad**: el bot decide con una `Observation` construida a partir de
+  `publicModel()` + su `privateModel(side)`. No lee `game.state`. `assertFair()`
+  audita cada observación antes de decidir.
+- **Decisión**: siempre por simulación real del motor sobre una copia
+  (`Game.fromJSON` + `forkGame`), nunca duplicando reglas.
+- **Fases**: `smartPolicy` cubre Órdenes (búsqueda con delta), Movimiento
+  (cartas con objetivo simulado + asignación elegida) y Resolución (cartas
+  elegidas por sus bajas). La división en módulos está en `BOTS-PLAN.md` §18.
+- **UI**: panel «Jugadores» con perfil por bando y semilla. La etiqueta pública
+  indica quién juega; la zona privada de un bando con bot no se renderiza.
+
 ## 7. Cómo ejecutar los tests
 
 ```bash

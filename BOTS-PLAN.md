@@ -696,3 +696,64 @@ persona o se reintenta sola?). Registrado en `HALLAZGOS.md` `B4.1`.
 
 El aspecto visual del panel en un navegador real: en este entorno no hay DOM.
 Lo verificado es la lógica (19 pruebas) y la sintaxis de `public/app.js`.
+
+---
+
+## 19. Estado del Hito 5 (endurecimiento, herramientas y documentación)
+
+Rama `feat/bots-h5`. Cierra el plan con las herramientas prometidas y
+documentación al día.
+
+| Fichero | Añadido |
+|---|---|
+| `src/bots/cli.js` | **Nuevo**: arena por línea de órdenes (`npm run bots:autoplay`) |
+| `src/bots/personalities.js` | **Nuevo**: `balanced`, `aggressive`, `defensive` |
+| `test/bots-hito5.test.js` | 22 pruebas: personalidades, CLI, privacidad y documentación |
+| `README.md` | Sección de bots y comandos de medida (decía «sin bot») |
+| `DEVELOPMENT.md` | §6b sobre los bots en el acompañante web |
+| `package.json` | script `bots:autoplay` |
+
+Verificación: `npm test` → **387 pruebas, 387 pasan** (365 previas + 22 nuevas).
+
+### Medida con 200 partidas (la cifra honesta)
+
+| Métrica (Francia `smart` contra España `scripted`) | 20 partidas | **200 partidas** |
+|---|---|---|
+| Victorias francesas | 7 (35 %) | **44 (22 %)** |
+| Españoles eliminados (media) | 6,3 | **5,2** |
+| Españoles vivos (media) | 2,2 | **3,3** |
+| Bajas francesas (media) | 0,0 | 0,5 |
+| Errores | 0 | **0** |
+| Tiempo total | ~0,6 s | **6 s** |
+
+**Las 20 semillas daban una impresión optimista.** Con 200 el bot francés gana
+el 22 %, no el 35 %. La conclusión (Francia puede ganar; era política, no
+motor) se mantiene, pero la tasa real es menor. Se corrige en la documentación
+de todos los hitos que citaban 7/20.
+
+### Personalidades: no cambian las partidas
+
+`balanced`, `aggressive` y `defensive` producen valoraciones distintas de una
+posición (−614, −574, −1254 en el turno 1) pero **la misma decisión**: el mismo
+tablero final, las mismas victorias (7/20 cada una). El bot elige por
+simulación y el orden relativo de las acciones no cambia con estos pesos.
+
+No se presentan como una mejora: son un punto de partida para experimentar. Si
+se añaden variantes, debe hacerse midiendo con `bots:autoplay --profile`.
+
+### Bug encontrado por la CLI (HALLAZGOS B5.1)
+
+`npm run bots:autoplay -- --french scripted --spanish smart` fallaba con
+`Un tiesto: la asignación elegida debe mover exactamente grupo−1`. `scripted`
+asignaba el grupo completo y elegía la agrupación sin asignar antes, pero el
+motor valida la elección contra las asignaciones ya fijadas. **La combinación
+nunca se había probado**: todos los hitos anteriores usaban `smart` como
+Francia. Corregido, con prueba de las seis combinaciones de políticas.
+
+### Cierre del plan
+
+Los hitos 0–5 están implementados. Lo que queda en `HALLAZGOS.md` son tres
+puntos que **no se cierran con código**: `P1.1` (por qué España gana más, que
+requiere una partida manual contra el tablero físico), `D3.1` (fórmula de
+bajas, requiere el reglamento físico) y `B2.2`/`B2.3` (decisiones de diseño del
+evaluador, con efecto medido).

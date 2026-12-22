@@ -338,6 +338,30 @@ no solo de código.
 
 ---
 
+### `B5.1` — `scripted` no cumplía la regla del Tiesto al asignar  *(CORREGIDO)*
+
+**Dónde:** `src/bots/policies/scripted.js`, `frenchAllocations()` y
+`movementActions()`.
+
+**Cómo se verificó:** la CLI del Hito 5 encontró que la combinación
+`--french scripted --spanish smart` fallaba con `Un tiesto: la asignación
+elegida debe mover exactamente grupo−1 cubos`. Nunca se había probado: los
+hitos anteriores solo usaban `smart` como Francia.
+
+**Por qué importa:** cuando España juega Tiesto, Francia debe (a) asignar
+grupo−1 a la agrupación afectada y (b) elegirla **después**, porque el motor
+valida la elección contra las asignaciones ya fijadas. `scripted` asignaba el
+grupo completo y elegía sin asignar antes. `smart` sí lo hacía.
+
+**Corregido:** `frenchAllocations` aplica grupo−1 a la agrupación elegida y
+`movementActions` emite `allocate` + `choosePending` en ese orden. Hay prueba de
+regresión con las seis combinaciones de políticas.
+
+**Lección:** casi todo el trabajo de bots se probó solo con `smart` como
+Francia. La CLI del Hito 5 hizo visible el resto de combinaciones.
+
+---
+
 ## E. Ya corregidos (registro histórico, para no confundirlos)
 
 ### `B0.1` — `guarded()` descartaba el contexto  *(corregido en `50b00af`)*

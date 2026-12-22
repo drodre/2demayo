@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "start": "node src/web/server.js"
+    "start": "node src/web/server.js",
+    "bots:autoplay": "node src/bots/cli.js"
   }
 }

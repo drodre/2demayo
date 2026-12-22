@@ -277,6 +277,12 @@ function movementActions(observation) {
   if (pending && !pending.selectedOrderId) {
     if (pending.actor !== observation.side) return null;
     const orderId = choosePendingOrder(observation, pending);
+    // Un tiesto valida la elección CONTRA las asignaciones: primero hay que
+    // fijar el reparto grupo−1 y después elegir la agrupación.
+    if (pending.type === 'tiesto' && observation.side === SIDE.FRENCH) {
+      const allocations = frenchAllocations(observation);
+      if (allocations.length) out.push(action(ACTION.ALLOCATE, { allocations }));
+    }
     if (orderId) out.push(action(ACTION.CHOOSE_PENDING, { orderId }));
     return out;
   }
@@ -324,10 +330,30 @@ function choosePendingOrder(observation, pending) {
  */
 function frenchAllocations(observation) {
   const orders = observation.revealedOrders?.french ?? [];
-  return orders.map((order, index) => ({
-    order: index,
-    cubes: order.enter ? 1 : Math.max(1, observation.board[order.from].french),
-  }));
+  // Con un tiesto pendiente la agrupación elegida debe mover exactamente
+  // grupo−1 y dejar 1 unidad en el origen. Sin esto, la asignación por defecto
+  // (grupo completo) es rechazada por el motor.
+  const pending = observation.pendingDecision?.type === 'tiesto' ? observation.pendingDecision : null;
+  let tiestoOrder = null;
+  if (pending && !pending.selectedOrderId) {
+    const ids = pending.eligibleOrderIds ?? [];
+    // La carta exige una agrupación con UNA sola orden (no se puede dividir).
+    // Entre las elegibles se toma la que cumpla esa condición; si ninguna,
+    // se usa la primera para no dejar la ventana sin asignar.
+    const byId = new Map(orders.map((o) => [o.orderId, o]));
+    const eligible = ids.map((id) => byId.get(id)).filter((o) => o && !o.enter);
+    tiestoOrder = eligible.find((o) => orders.filter((x) => x.from === o.from).length === 1) ?? eligible[0] ?? null;
+  }
+  return orders.map((order, index) => {
+    if (tiestoOrder && order === tiestoOrder) {
+      const group = observation.board[order.from].french;
+      return { order: index, cubes: Math.max(1, group - 1) };
+    }
+    return {
+      order: index,
+      cubes: order.enter ? 1 : Math.max(1, observation.board[order.from].french),
+    };
+  });
 }
 
 function resolutionActions(observation) {
