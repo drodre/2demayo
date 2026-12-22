@@ -128,9 +128,26 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
    desbloquea la otra zona ni 9↔17. La validación española sigue impidiendo
    dividir implícitamente un grupo salvo La Turba.
    `omitResolution` es opcional y solo salta la Resolución de la zona elegida en ese turno cuando la exención se ejecuta válidamente. La carta queda anunciada pero no activa hasta entonces: un paquete cancelado o un swap perdido no omite Resolución. El límite de 1–2 se calcula con efectivos proyectados en el orden de ejecución (por eso 1→2 entra y 1→3 cancela el paquete), sin dividir implícitamente.
-4. **Fórmula de bajas**: `min(floor(fuerte/débil), cubos_del_debil)` cuando hay
-   diferencia. Consistente con todos los ejemplos (3v1→1, 2v1→1, 2x→2, 3x→3),
-   pero el texto "and so on" es ambiguo. **Verificar con el reglamento físico.**
+4. **Fórmula de bajas** (CONFIRMADA con `2_mayo_rules.pdf`, Phase 4 «Resolution»):
+   `min(floor(fuerte/débil), cubos_del_debil)` cuando hay diferencia. El texto
+   del reglamento dice, literalmente:
+   - «If a group has one more Strength Point than his opponent's group, but less
+     than twice as many Strength Points than his opponent's group in a contested
+     area, a cube is subtracted from the weakest group.»
+   - «If a group has twice the strength of an opponent's, two cubes are removed
+     from the weakest group.»
+   - «If a group has three times the number of cubes, then three cubes are
+     removed and so on.»
+   - «If the groups have the same number of cubes, neither group suffers
+     elimination of any cubes.»
+
+   Es decir: `floor(fuerte/débil)` replicado a todos los casos (uno → 1, el
+   doble → 2, el triple → 3, «and so on»). El límite `cubos_del_debil` no lo
+   cita el texto, pero es necesario porque la fuerza incluye bonificaciones de
+   cartas y no pueden eliminarse más cubos de los que hay («cubes are removed
+   from the weakest group»).
+
+   **La hipótesis previa queda confirmada; no hay cambio en el motor.**
 5. **Asignación francesa**: el rulebook dice que Francia elige los cubos "después
    de que el movimiento español esté completo", pero los choques (swaps) requieren
    los compromisos de antemano. Como los compromisos españoles son deterministas
@@ -242,8 +259,9 @@ anotadas por carta en ese catálogo.
    completar los `partial`, después de acordar cómo representarlos en el motor.
    Las tandas autorizadas ya cubren Daoiz/Tropas de élite y Órdenes de Napoleón y,
    en esta segunda tanda, Artillería y Presos; el resto no altera órdenes ni reservas.
-3. **Reglamento físico**: verificar las hipótesis de §3 (fórmula de bajas,
-   Artillería, denegación de robadura).
+3. **Reglamento físico**: la **fórmula de bajas queda confirmada** con
+   `2_mayo_rules.pdf` (§3.4). Queda por verificar lo demás de §3 (Artillería,
+   denegación de robadura).
 4. Después: UI web (mapa SVG clicable, escritura de órdenes ocultas, revelación
    simultánea), modos hot-seat / online.
 

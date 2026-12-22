@@ -29,7 +29,7 @@ bots (`src/bots/`).
 | `B2.3` | El castigo por puerta vacía no crece con el turno en la práctica | `src/bots/` | Medio | No |
 | `B4.1` | El bot no gestiona la corrección bilateral ni el rechazo de Movimiento | `src/web/` | Medio | **Sí** |
 | `P1.1` | España está estructuralmente favorecida | Diseño | Medio | No |
-| `D3.1` | Fórmula de bajas sigue siendo una hipótesis | `src/engine/` | Medio | No |
+| `D3.1` | Fórmula de bajas sigue siendo una hipótesis | `src/engine/` | Medio | **Confirmada** |
 
 ---
 
@@ -180,7 +180,21 @@ contienda). Conviene revisar las tres para dejar un criterio común.
 
 ---
 
-### `D3.1` — La fórmula de bajas sigue siendo una hipótesis
+### `D3.1` — La fórmula de bajas sigue siendo una hipótesis  *(CONFIRMADA)*
+
+> **Confirmada con `2_mayo_rules.pdf`** (Phase 4 «Resolution»). El reglamento
+> dice literalmente:
+>
+> - «one more Strength Point … but less than twice as many … a cube is subtracted»
+> - «twice the strength … two cubes are removed»
+> - «three times the number of cubes, then three cubes are removed and so on»
+> - «the same number of cubes, neither group suffers elimination»
+>
+> La fórmula `min(floor(fuerte/débil), cubos_del_debil)` replica los cuatro
+> casos y el «and so on». El límite por cubos del débil no está en el texto pero
+> es necesario porque la fuerza incluye bonificaciones de cartas y no pueden
+> eliminarse más cubos de los que hay. **No hay cambio en el motor.**
+> Actualizado `DEVELOPMENT.md` §3.4.
 
 **Dónde:** `DEVELOPMENT.md` §3.4; `#resolveArea()`.
 
@@ -414,15 +428,16 @@ descrito en cada entrada.
 **Hechos:** `H1.1`, `H1.2`, `H0.1`, `E2.3`, `B0.1`, `B2.1`, `B4.1`
 (7 de 11, todos los que dependían solo de código).
 
+**D3.1 confirmada** (con `2_mayo_rules.pdf`): la fórmula de bajas implementada
+coincide con el texto del reglamento. No hubo cambio de código.
+
 **Quedan abiertos**, y ninguno se puede cerrar escribiendo código:
 
 1. **`P1.1`** (España favorecida) — requiere una partida manual contra el
    tablero físico para saber si es el juego o los bots. `smart` mejora a ambos
    bandos y en `smart vs smart` gana España, así que no es solo una política
    floja.
-2. **`D3.1`** (fórmula de bajas) — requiere el reglamento físico o el vídeo de
-   BGG. Es una hipótesis aceptada en `DEVELOPMENT.md` §3 desde el principio.
-3. **`B2.2` / `B2.3`** (evaluador) — no son bugs: son decisiones de diseño con
+2. **`B2.2` / `B2.3`** (evaluador) — no son bugs: son decisiones de diseño con
    efecto medido. `B2.2` quedó superado en la práctica por el Hito 3 (el
    cuello de botella no era el evaluador), pero el ajuste fino sigue pendiente
    y no mejora los resultados medidos.
