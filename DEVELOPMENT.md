@@ -148,9 +148,14 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
    from the weakest group»).
 
    **La hipótesis previa queda confirmada; no hay cambio en el motor.**
-5. **Asignación francesa**: el rulebook dice que Francia elige los cubos "después
-   de que el movimiento español esté completo", pero los choques (swaps) requieren
-   los compromisos de antemano. Como los compromisos españoles son deterministas
+5. **Asignación francesa** (revisado con `2_mayo_rules.pdf`, Phase 3): el
+   reglamento dice literalmente «The French player chooses the number of cubes
+   executing each individual order **after the Spanish movement orders are
+   complete**». La implementación elige antes de ejecutar (ver `game.js`), lo que
+   es una **desviación deliberada** para poder resolver los choques (swaps). El
+   texto también confirma que el choque lo gana «el que ejecuta el movimiento
+   **con más cubos**» (no el grupo entero), y así está implementado
+   (`moving > fC` → español, `fC > moving` → francés, empate → iniciativa). Como los compromisos españoles son deterministas
    (grupo completo, o nº explícito con La Turba), se resuelven los swaps con esos
    compromisos y el resto se valida contra el tablero post-español. Las cartas de
    Movimiento se anuncian después de revelar órdenes y antes de `executeMovement()`;
@@ -171,10 +176,13 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
    revelar/jugar: repone las cartas y los efectos según ese snapshot, sin borrar
    el conocimiento ya adquirido. En ambos casos los dos bandos deciden de
    nuevo; nunca se pierde nada silenciosamente.
-6. **Denegar la robadura**: se implementa como una elección excluyente para quien
-   decide: puede robar una carta o denegar la robadura del rival. Quien deniega no
-   roba en esa Preparación y el rival tampoco. El rulebook es ambiguo ("he either
-   draws a card… or denies"), pero esta interpretación es coherente con el motor.
+6. **Denegar la robadura** (CONFIRMADA con `2_mayo_rules.pdf`, Phase 1): el texto
+   dice literalmente «If a player has exactly three less cards than his opponent,
+   he **either draws a card (and his opponent can draw a card) or denies his
+   opponent the benefit of drawing a card**». Es exactamente la elección
+   excluyente implementada: quien deniega no roba en esa Preparación y el rival
+   tampoco. La condición «three less (or four, or five less, etc.)» coincide con
+   `canDenyDraw` (`mano rival − propia ≥ 3`).
 7. **Jacinto Ruiz / El Alcalde de Móstoles / Fusilamientos**: Ruiz no habilita
    nada solo y Alcalde no es una jugada independiente. La API atómica
    `activateSpanishVictory(['jacinto_ruiz', 'alcalde_mostoles'])` consume ambas
@@ -203,7 +211,18 @@ para poder guardar partidas y montar luego una UI (web/móvil) encima.
 10. **Barajado**: el rulebook dice "Each player shuffles the opponent's deck"
    (cada baraja el mazo del rival). Implementado así (mazo propio barajado al
    inicio por el propio motor con semilla). Verificar si es errata.
-11. **Cancelaciones autorizadas**: se juegan en Movimiento después de revelar y
+11. **Un cubo no puede moverse dos veces por turno** (texto del reglamento,
+    Phase 3): «Cubes may not move more than once per turn (exception: the
+    French card Caballeria). In other words, the orders 4-5, 5-7 could not
+    move two cubes from Area 4 to 5 and then move the same two cubes from
+    Area 5 to Area 7.» **La implementación permite la cadena** (ver
+    `game.js`: «Las órdenes españolas se proyectan secuencialmente; por eso una
+    misma agrupación puede recorrer una cadena de órdenes en este turno»), y hay
+    tests que dependen de ello (Presos). Es una **discrepancia abierta**
+    registrada como `HALLAZGOS.md` `E3.2`: no se corrige sin decidir primero si
+    se aplica la letra del reglamento.
+
+12. **Cancelaciones autorizadas**: se juegan en Movimiento después de revelar y
    antes de ejecutar. Las órdenes reciben `orderId` estable. Las "Manolas" de la Puerta de Toledo exigen
    `{ orderId, spanishArea }` y cancela solo una entrada francesa externa
    (`enter: true`) a la zona 20; Las Heroínas del 2 de Mayo cancela una española,

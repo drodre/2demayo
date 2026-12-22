@@ -30,6 +30,7 @@ bots (`src/bots/`).
 | `B4.1` | El bot no gestiona la corrección bilateral ni el rechazo de Movimiento | `src/web/` | Medio | **Sí** |
 | `P1.1` | España está estructuralmente favorecida | Diseño | Medio | No |
 | `D3.1` | Fórmula de bajas sigue siendo una hipótesis | `src/engine/` | Medio | **Confirmada** |
+| `E3.2` | Un cubo puede moverse dos veces en el mismo turno | `src/engine/` | Medio | No |
 
 ---
 
@@ -373,6 +374,40 @@ regresión con las seis combinaciones de políticas.
 
 **Lección:** casi todo el trabajo de bots se probó solo con `smart` como
 Francia. La CLI del Hito 5 hizo visible el resto de combinaciones.
+
+---
+
+### `E3.2` — Un cubo puede moverse dos veces en el mismo turno
+
+**Dónde:** `src/engine/game.js`, ejecución de órdenes españolas.
+
+**Cómo se verificó:** con españoles en 4 y 5, las órdenes `4→5` y `5→7` se
+ejecutan y los cubos de 4 acaban en 7:
+`board[5]=1, board[4]=1` → `addOrder(4→5); addOrder(5→7); executeMovement()` →
+`board[7]=2, board[5]=0, board[4]=0`. El mismo cubo se movió dos veces.
+
+**Qué dice el reglamento** (`2_mayo_rules.pdf`, Phase 3 «Movement»):
+> «Cubes may not move more than once per turn (exception: the French card
+> Caballeria). In other words, the orders 4-5, 5-7 could not move two cubes
+> from Area 4 to 5 and then move the same two cubes from Area 5 to Area 7.»
+
+**Por qué importa:** el texto da **exactamente ese ejemplo** como ilegal, y el
+motor lo permite. El comentario de `game.js` dice que la cadena es
+intencionada («una misma agrupación puede recorrer una cadena de órdenes en
+este turno»), así que es una decisión, no un descuido — pero **contradice el
+reglamento**.
+
+**Afecta a ambos bandos:** también Francia encadena (`4→5` y `5→7` con
+franceses en 4 y 5 se acepta).
+
+**Complicación:** hay tests que dependen de la cadena. En concreto,
+`test/artilleria-presos.test.js` tiene «Presos de la Cárcel Real: una cadena
+1→1→1 proyecta 3, cancela aunque pierda el swap y no omite Resolución». Cambiar
+la regla rompe esa semántica y exige revisar los tests de Presos.
+
+**No corregido:** es un cambio de regla con impacto en tests existentes. Requiere
+decidir si se aplica la letra del reglamento (prohibir la cadena) o se mantiene
+la semántica actual (que el propio motor documenta como intencionada).
 
 ---
 
